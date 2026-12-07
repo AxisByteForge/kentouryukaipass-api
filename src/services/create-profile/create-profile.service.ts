@@ -17,6 +17,10 @@ import { left, right } from '@/shared/types/either';
 import { changedSensitiveFields } from '@/shared/utils/review';
 import { isOwnDocumentKey } from '@/shared/utils/identityDocument';
 import { deleteObject, objectExists } from '@/infra/storage/s3.service';
+import {
+  findDojoById,
+  findDojoByName
+} from '@/infra/database/repository/dojos/dojos-db.service';
 
 export const createProfile = async (
   input: CreateProfileServiceRequest
@@ -66,6 +70,20 @@ export const createProfile = async (
     }
   }
 
+  // Dojo da lista: decide qual sensei analisa. Clientes antigos mandam o
+  // nome em texto; vale só se bater com um dojo cadastrado.
+  const dojo = input.body.dojoId
+    ? await findDojoById(input.body.dojoId)
+    : input.body.dojo
+      ? await findDojoByName(input.body.dojo)
+      : null;
+  if (!dojo) {
+    return left({
+      reason: 'Choose a dojo from the list',
+      statusCode: 422
+    });
+  }
+
   const normalizedRank = normalizeRank(input.body.rank);
   // Keep the existing cardId: it is printed on the card's QR code, so changing
   // it on every profile update would invalidate cards already issued.
@@ -93,8 +111,13 @@ export const createProfile = async (
   // - pendente → continua pendente
   const changed = changedSensitiveFields(user, {
     ...input.body,
+    dojo: dojo.name,
     rank: normalizedRank ?? input.body.rank
   });
+  // Trocar de dojo (mesmo com nome igual) muda quem analisa
+  if (user.dojoId && user.dojoId !== dojo.id && !changed.includes('dojo')) {
+    changed.push('dojo');
+  }
   // - documento novo também é revisado (aprovado → volta para análise)
   const resubmitted = user.status === 'rejected';
   const backToReview =
@@ -125,7 +148,8 @@ export const createProfile = async (
     birthDate: input.body.birthDate,
     city: input.body.city,
     cpf,
-    dojo: input.body.dojo,
+    dojoId: dojo.id,
+    dojo: dojo.name,
     rank: normalizedRank,
     sensei: input.body.sensei,
     photoUrl: input.body.photoUrl,

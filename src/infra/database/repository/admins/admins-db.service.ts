@@ -1,8 +1,16 @@
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { db } from '@/shared/lib/db';
+import {
+  ADMIN_ROLES,
+  type AdminRole,
+  type AdminScope
+} from '@/shared/utils/adminScope';
 
-import { Admin, admins, users } from '../../schemas';
+import { Admin, admins, dojos, users } from '../../schemas';
 import { AdminsDbData } from './admins-db.interface';
+
+const toRole = (value: string | null | undefined): AdminRole =>
+  ADMIN_ROLES.includes(value as AdminRole) ? (value as AdminRole) : 'sensei';
 
 const userDbData = (admin: Admin): AdminsDbData => ({
   id: admin.id,
@@ -11,6 +19,7 @@ const userDbData = (admin: Admin): AdminsDbData => ({
   email: admin.email || '',
   cpf: admin.cpf || '',
   phone: admin.phone || '',
+  role: toRole(admin.role),
   createdAt: admin.createdAt?.toISOString() || new Date().toISOString()
 });
 
@@ -40,6 +49,46 @@ export const findAdminById = async (
   if (!admin || admin.length === 0) return null;
 
   return userDbData(admin[0]);
+};
+
+/**
+ * Permissão atual do admin, lida do banco a cada requisição (não do token):
+ * mudar o papel ou o dojo de alguém vale na hora, sem esperar o token vencer.
+ */
+export const findAdminScope = async (
+  adminId: string
+): Promise<AdminScope | null> => {
+  const admin = await findAdminById(adminId);
+  if (!admin) return null;
+  const rows = await db
+    .select({ id: dojos.id })
+    .from(dojos)
+    .where(eq(dojos.responsibleAdminId, adminId));
+  return {
+    adminId: admin.id,
+    role: admin.role,
+    email: admin.email,
+    cpf: admin.cpf || undefined,
+    dojoIds: rows.map((row) => row.id)
+  };
+};
+
+export const listAdmins = async (): Promise<AdminsDbData[]> => {
+  const rows = await db
+    .select()
+    .from(admins)
+    .orderBy(asc(admins.name), asc(admins.lastName));
+  return rows.map(userDbData);
+};
+
+export const createAdmin = async (data: {
+  email: string;
+  name: string;
+  lastName: string;
+  role: AdminRole;
+}): Promise<AdminsDbData> => {
+  const [row] = await db.insert(admins).values(data).returning();
+  return userDbData(row);
 };
 
 export const updateUserStatus = async (

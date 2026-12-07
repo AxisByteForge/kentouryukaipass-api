@@ -7,7 +7,10 @@ export interface CreateProfileServiceRequest {
     birthDate: string;
     city: string;
     cpf: string;
-    dojo: string;
+    /** Dojo escolhido na lista (GET /api/v1/dojos) */
+    dojoId?: string;
+    /** Legado: nome do dojo em texto (aceito só se bater com a lista) */
+    dojo?: string;
     rank: string;
     sensei: string;
     phone: string;

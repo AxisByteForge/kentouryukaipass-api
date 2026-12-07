@@ -9,6 +9,11 @@ import type {
 import { left, right } from '@/shared/types/either';
 import { isProfileComplete } from '@/shared/utils/review';
 import { deleteObject } from '@/infra/storage/s3.service';
+import { getAdminScope } from '@/services/admin-scope/admin-scope.service';
+import {
+  REVIEW_DENIAL_MESSAGES,
+  reviewDenial
+} from '@/shared/utils/adminScope';
 
 export const approveUser = async (
   input: ApproveUserServiceRequest
@@ -19,6 +24,18 @@ export const approveUser = async (
     return left({
       reason: `User with ID ${input.userId} not found`,
       statusCode: 404
+    });
+  }
+
+  // Sensei: só o dojo dele, sem faixa preta e sem o próprio cadastro.
+  const scope = await getAdminScope(input.adminId);
+  if (scope.isLeft()) return left(scope.value);
+  const denial = reviewDenial(scope.value, user);
+  if (denial) {
+    return left({
+      reason: REVIEW_DENIAL_MESSAGES[denial],
+      // Aluno de outro dojo: responde como inexistente (não vaza que existe)
+      statusCode: denial === 'not_your_dojo' ? 404 : 403
     });
   }
 

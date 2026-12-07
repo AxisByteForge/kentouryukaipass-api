@@ -7,6 +7,7 @@ import {
   uniqueIndex,
   jsonb
 } from 'drizzle-orm/pg-core';
+import { dojos } from './dojos-schema';
 
 export const users = pgTable(
   'users',
@@ -24,6 +25,11 @@ export const users = pgTable(
     // Profile Data
     birthDate: timestamp('birth_date'),
     city: varchar('city', { length: 255 }),
+    // dojoId decide quem analisa; dojo guarda o nome impresso na carteirinha
+    // (atualizado junto quando o presidente renomeia o dojo)
+    dojoId: uuid('dojo_id').references(() => dojos.id, {
+      onDelete: 'set null'
+    }),
     dojo: varchar('dojo', { length: 255 }),
     rank: varchar('rank', { length: 255 }),
     sensei: varchar('sensei', { length: 255 }),
@@ -64,6 +70,7 @@ export const users = pgTable(
     uniqueIndex('users_email_idx').on(table.email),
     uniqueIndex('users_card_id_idx').on(table.cardId),
     index('users_status_idx').on(table.status),
+    index('users_dojo_id_idx').on(table.dojoId),
     index('users_created_at_idx').on(table.createdAt)
   ]
 );

@@ -1,10 +1,16 @@
 import { findUsersByStatus } from '@/infra/database/repository/user/user-db.service';
 import { getPresignedGetUrl } from '@/infra/storage/s3.service';
+import { getAdminScope } from '@/services/admin-scope/admin-scope.service';
 import type {
   ListPendingUsersRequest,
   ListPendingUsersResponse
 } from './list-pending-users.service.interface';
 import { left, right } from '@/shared/types/either';
+import {
+  canSeeDojoFilter,
+  reviewDenial,
+  visibleDojoIds
+} from '@/shared/utils/adminScope';
 import {
   DOCUMENT_URL_TTL_SECONDS,
   withoutDocumentKey
@@ -14,10 +20,22 @@ export const listPendingUsers = async (
   input: ListPendingUsersRequest
 ): Promise<ListPendingUsersResponse> => {
   try {
+    const scope = await getAdminScope(input.adminId);
+    if (scope.isLeft()) return left(scope.value);
+
+    if (!canSeeDojoFilter(scope.value, input.dojoId)) {
+      return left({
+        reason: 'This dojo is not one you are responsible for',
+        statusCode: 403
+      });
+    }
+
+    // Sensei: só os dojos dele. Presidente: todos (ou o dojo filtrado).
     const { data, total } = await findUsersByStatus(
       'pending',
       input.limit,
-      input.offset
+      input.offset,
+      { dojoId: input.dojoId, scopeDojoIds: visibleDojoIds(scope.value) }
     );
 
     // Documento (RG/CNH) para o admin conferir: link temporário (15 min) ao
@@ -34,7 +52,8 @@ export const listPendingUsers = async (
                 bucketName,
                 DOCUMENT_URL_TTL_SECONDS
               )
-            : undefined
+            : undefined,
+        reviewBlockedBy: reviewDenial(scope.value, user) ?? undefined
       }))
     );
 

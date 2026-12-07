@@ -1,3 +1,5 @@
+export const onlyDigits = (value: string): string => value.replace(/\D/g, '');
+
 /**
  * CPF com dígitos verificadores corretos (aceita com ou sem máscara).
  * Recusa sequências repetidas (000.000.000-00, 111..., etc.), que passam no

@@ -1,8 +1,19 @@
-import { and, asc, count, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  eq,
+  ilike,
+  inArray,
+  isNull,
+  or,
+  sql,
+  type SQL
+} from 'drizzle-orm';
 import { db } from '@/shared/lib/db';
 
 import { UserDbData } from './user-db.interface';
-import { User, users } from '../../schemas';
+import { admins, User, users } from '../../schemas';
 
 // Helper to convert User to UserDbData
 const userDbData = (user: User): UserDbData => ({
@@ -17,6 +28,7 @@ const userDbData = (user: User): UserDbData => ({
   phone: user.phone || undefined,
   birthDate: user.birthDate?.toISOString().split('T')[0] || undefined,
   city: user.city || undefined,
+  dojoId: user.dojoId ?? undefined,
   dojo: user.dojo || undefined,
   rank: user.rank || undefined,
   sensei: user.sensei || undefined,
@@ -126,6 +138,7 @@ export const updateUser = async (
   if (data.birthDate !== undefined)
     updateData.birthDate = data.birthDate ? new Date(data.birthDate) : null;
   if (data.city !== undefined) updateData.city = data.city;
+  if (data.dojoId !== undefined) updateData.dojoId = data.dojoId;
   if (data.dojo !== undefined) updateData.dojo = data.dojo;
   if (data.rank !== undefined) updateData.rank = data.rank;
   if (data.sensei !== undefined) updateData.sensei = data.sensei;
@@ -167,25 +180,56 @@ export const updateUserStatus = async (
     .where(eq(users.id, Id));
 };
 
-/**
- * Lista de praticantes para o admin: filtro opcional por status e busca por
- * nome, sobrenome, e-mail ou cardId (sem diferenciar maiúsculas). Ordem
- * alfabética por nome.
- */
-export const findUsers = async ({
-  status,
-  search,
-  limit = 20,
-  offset = 0
-}: {
+export const CARD_FILTERS = ['valid', 'expired', 'unpaid'] as const;
+export type CardFilter = (typeof CARD_FILTERS)[number];
+
+export interface UserListFilters {
   status?: string;
   search?: string;
-  limit?: number;
-  offset?: number;
-}): Promise<{ data: UserDbData[]; total: number }> => {
+  /**
+   * Dojos que o admin pode ver (escopo do sensei). undefined = todos
+   * (presidente); lista vazia = nenhum praticante.
+   */
+  scopeDojoIds?: string[];
+  /** Filtro escolhido na tela; 'none' = praticantes sem dojo */
+  dojoId?: string;
+  rank?: string;
+  /** Situação da carteirinha (só aprovados) */
+  card?: CardFilter;
+  /** Quem aprovou/recusou */
+  reviewedBy?: string;
+}
+
+const paid = sql`coalesce((${users.paymentDetails}->>'alreadyPaid')::boolean, false)`;
+// Mesma regra de getCardValidity: validUntil, ou 12 meses após o pagamento
+const validUntil = sql`coalesce(
+  (${users.paymentDetails}->>'validUntil')::timestamptz,
+  coalesce(${users.paymentDetails}->>'paidAt', ${users.paymentDetails}->>'updatedAt')::timestamptz + interval '12 months'
+)`;
+
+const listConditions = (filters: UserListFilters): SQL | undefined => {
   const conditions: SQL[] = [];
-  if (status) conditions.push(eq(users.status, status));
-  const term = search?.trim();
+  if (filters.scopeDojoIds) {
+    conditions.push(
+      filters.scopeDojoIds.length
+        ? inArray(users.dojoId, filters.scopeDojoIds)
+        : sql`false`
+    );
+  }
+  if (filters.dojoId === 'none') conditions.push(isNull(users.dojoId));
+  else if (filters.dojoId) conditions.push(eq(users.dojoId, filters.dojoId));
+  if (filters.status) conditions.push(eq(users.status, filters.status));
+  if (filters.rank) conditions.push(eq(users.rank, filters.rank));
+  if (filters.reviewedBy)
+    conditions.push(eq(users.reviewedBy, filters.reviewedBy));
+  if (filters.card) {
+    conditions.push(eq(users.status, 'approved'));
+    if (filters.card === 'unpaid') conditions.push(sql`not ${paid}`);
+    else if (filters.card === 'valid')
+      conditions.push(sql`${paid} and ${validUntil} > now()`);
+    else conditions.push(sql`${paid} and ${validUntil} <= now()`);
+  }
+  const term = filters.search?.trim();
   if (term) {
     const pattern = `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
     const match = or(
@@ -195,46 +239,73 @@ export const findUsers = async ({
     );
     if (match) conditions.push(match);
   }
-  const where = conditions.length ? and(...conditions) : undefined;
+  return conditions.length ? and(...conditions) : undefined;
+};
 
+const reviewerName = sql<
+  string | null
+>`nullif(trim(${admins.name} || ' ' || ${admins.lastName}), '')`;
+
+const listPage = async (
+  where: SQL | undefined,
+  order: SQL[],
+  limit: number,
+  offset: number
+): Promise<{ data: UserDbData[]; total: number }> => {
   const [rows, totalResult] = await Promise.all([
     db
-      .select()
+      .select({ user: users, reviewerName })
       .from(users)
+      .leftJoin(admins, eq(admins.id, users.reviewedBy))
       .where(where)
-      .orderBy(asc(users.name), asc(users.lastName))
+      .orderBy(...order)
       .limit(limit)
       .offset(offset),
     db.select({ count: count() }).from(users).where(where)
   ]);
 
   return {
-    data: rows.map(userDbData),
+    data: rows.map((row) => ({
+      ...userDbData(row.user),
+      reviewedByName: row.reviewerName ?? undefined
+    })),
     total: totalResult[0]?.count ?? 0
   };
 };
 
+/**
+ * Lista de praticantes para o admin: escopo do sensei, filtros e busca por
+ * nome, sobrenome, e-mail ou cardId (sem diferenciar maiúsculas). Ordem
+ * alfabética por nome.
+ */
+export const findUsers = async ({
+  limit = 20,
+  offset = 0,
+  ...filters
+}: UserListFilters & { limit?: number; offset?: number }): Promise<{
+  data: UserDbData[];
+  total: number;
+}> =>
+  listPage(
+    listConditions(filters),
+    [asc(users.name), asc(users.lastName)],
+    limit,
+    offset
+  );
+
+/** Fila de análise: mais antigos primeiro. */
 export const findUsersByStatus = async (
   status: string,
   limit = 50,
-  offset = 0
-): Promise<{ data: UserDbData[]; total: number }> => {
-  const [rows, totalResult] = await Promise.all([
-    db
-      .select()
-      .from(users)
-      .where(eq(users.status, status))
-      .orderBy(asc(users.createdAt))
-      .limit(limit)
-      .offset(offset),
-    db.select({ count: count() }).from(users).where(eq(users.status, status))
-  ]);
-
-  return {
-    data: rows.map(userDbData),
-    total: totalResult[0]?.count ?? 0
-  };
-};
+  offset = 0,
+  filters: Omit<UserListFilters, 'status'> = {}
+): Promise<{ data: UserDbData[]; total: number }> =>
+  listPage(
+    listConditions({ ...filters, status }),
+    [asc(users.createdAt)],
+    limit,
+    offset
+  );
 
 /**
  * Limpeza diária: apaga contas abandonadas — criadas há mais de

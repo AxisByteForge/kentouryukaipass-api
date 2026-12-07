@@ -25,6 +25,17 @@ import { mercadoPagoReturn } from './handlers/mercado-pago-return';
 import { listUsers } from './handlers/list-users';
 import { setCardStatus } from './handlers/set-card-status';
 import { isDailyCleanupEvent, runDailyCleanup } from './handlers/daily-cleanup';
+import {
+  createDojo,
+  listDojosAdmin,
+  listDojosPublic,
+  updateDojo
+} from './handlers/dojos';
+import {
+  adminMe,
+  createAdminMember,
+  listAdminTeam
+} from './handlers/admin-team';
 
 export const handler = async (
   event: APIGatewayProxyEvent,
@@ -52,6 +63,10 @@ export const handler = async (
     GET: {
       '/api/v1/admins/users/pending': listPendingUsers,
       '/api/v1/admins/users': listUsers,
+      '/api/v1/admins/me': adminMe,
+      '/api/v1/admins/dojos': listDojosAdmin,
+      '/api/v1/admins/team': listAdminTeam,
+      '/api/v1/dojos': listDojosPublic,
       '/api/v1/users/me': getMe,
       '/api/v1/cards/validate': validateCard,
       '/api/v1/mercado-pago/return': mercadoPagoReturn
@@ -59,6 +74,9 @@ export const handler = async (
     POST: {
       '/api/v1/admins/approve': approveUser,
       '/api/v1/admins/users/card-status': setCardStatus,
+      '/api/v1/admins/dojos': createDojo,
+      '/api/v1/admins/dojos/update': updateDojo,
+      '/api/v1/admins/team': createAdminMember,
       '/api/v1/users/signup': createUser,
       '/api/v1/users/signin': signinUser,
       '/api/v1/users/profile': createProfile,

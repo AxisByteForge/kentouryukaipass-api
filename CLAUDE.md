@@ -116,6 +116,18 @@ Guia completo com exemplo de handler novo: `docs/CONVENTIONS.md`.
   `users/` que nenhum usuário referencia, com +24h. Fotos usam chave única por upload **de propósito**
   (o upload vai ao S3 antes do "Salvar"; sobrescrever trocaria a foto de um aprovado sem revisão) —
   não mude para chave fixa. Se o banco não tiver nenhuma foto em uso, a etapa das fotos não apaga nada.
+- **Permissões de admin** (`admins.role`, regra em `src/shared/utils/adminScope.ts`): `president` vê e
+  decide tudo; `sensei` só vê e decide praticantes dos dojos em que é responsável
+  (`dojos.responsible_admin_id`; um sensei pode ter vários dojos). Faixa preta e o próprio cadastro do
+  sensei (mesmo e-mail ou CPF) só o presidente decide. Cancelar/reativar carteirinha e cadastrar dojos e
+  admins: só presidente. A permissão é lida do banco a cada requisição (`getAdminScope`), **não** do token.
+  Aluno de outro dojo responde 404 na aprovação (não vaza que existe). Praticante sem dojo ou de dojo sem
+  responsável: só o presidente vê.
+- **Dojo é lista** (`dojos`): o praticante manda `dojoId` no perfil; `users.dojo` guarda o nome impresso
+  (renomear o dojo atualiza os alunos). Ainda aceita `dojo` em texto se bater com um nome cadastrado
+  (apps antigos). Trocar de dojo devolve o cadastro para análise do sensei novo.
+- Handlers novos de admin usam `adminHandler` (`src/handlers/_shared/admin-handler.ts`): token de admin,
+  Either → HTTP e ZodError.
 - **Documento com CPF (RG/CNH)** é obrigatório para todos: sem ele o cadastro não vai para análise
   (`create-profile` → 422) nem é aprovado (`approve-user` → 422). Upload por URL pré-assinada
   (`POST /api/v1/users/profile/document`) para o bucket **privado** `DOCUMENT_BUCKET_NAME`

@@ -68,6 +68,7 @@ describe('RefreshToken Service', () => {
         lastName: 'User',
         cpf: '12345678900',
         phone: '11999999999',
+        role: 'president' as const,
         createdAt: new Date().toISOString()
       };
 
@@ -270,6 +271,7 @@ describe('RefreshToken Service', () => {
         lastName: 'User',
         cpf: '12345678900',
         phone: '11999999999',
+        role: 'president' as const,
         createdAt: new Date().toISOString()
       };
 

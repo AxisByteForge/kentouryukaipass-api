@@ -4,9 +4,24 @@ import {
   findUserById,
   updateUser
 } from '@/infra/database/repository/user/user-db.service';
+import { requirePresident } from '@/services/admin-scope/admin-scope.service';
+import { left } from '@/shared/types/either';
 
 vi.mock('@/shared/lib/db', () => ({ db: {} }));
 vi.mock('@/infra/database/repository/user/user-db.service');
+vi.mock('@/services/admin-scope/admin-scope.service', async () => {
+  const { right } = await import('@/shared/types/either');
+  const scope = {
+    adminId: 'admin-1',
+    role: 'president',
+    email: 'presidente@example.com',
+    dojoIds: []
+  };
+  return {
+    getAdminScope: vi.fn(async () => right(scope)),
+    requirePresident: vi.fn(async () => right(scope))
+  };
+});
 
 const user = (status: string) => ({
   id: 'user-1',
@@ -24,6 +39,24 @@ describe('SetCardStatus Service', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(updateUser).mockResolvedValue();
+  });
+
+  it('só o presidente cancela ou reativa (sensei recebe 403)', async () => {
+    vi.mocked(requirePresident).mockResolvedValueOnce(
+      left({ reason: 'Only the president can do this', statusCode: 403 })
+    );
+
+    const result = await setCardStatus({
+      userId: 'user-1',
+      action: 'revoke',
+      adminId: 'sensei-1',
+      reason
+    });
+
+    expect(result.isLeft()).toBe(true);
+    if (result.isLeft()) expect(result.value.statusCode).toBe(403);
+    expect(findUserById).not.toHaveBeenCalled();
+    expect(updateUser).not.toHaveBeenCalled();
   });
 
   describe('revoke', () => {

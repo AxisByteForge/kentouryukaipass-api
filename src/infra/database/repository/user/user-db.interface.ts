@@ -10,6 +10,9 @@ export interface UserDbData {
   city?: string;
   cpf?: string;
   phone?: string;
+  /** Dojo da lista (decide qual sensei analisa) */
+  dojoId?: string | null;
+  /** Nome do dojo, como sai na carteirinha */
   dojo?: string;
   rank?: string;
   sensei?: string;
@@ -21,6 +24,8 @@ export interface UserDbData {
   cardId?: string;
   // Review — null limpa o campo no updateUser
   reviewedBy?: string | null;
+  /** Nome de quem decidiu (só nas listas do admin) */
+  reviewedByName?: string;
   reviewedAt?: string | null;
   rejectionCategory?: string | null;
   rejectionNote?: string | null;

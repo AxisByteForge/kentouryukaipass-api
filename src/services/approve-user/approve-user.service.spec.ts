@@ -5,11 +5,26 @@ import {
   updateUser
 } from '@/infra/database/repository/user/user-db.service';
 import { deleteObject } from '@/infra/storage/s3.service';
+import { getAdminScope } from '@/services/admin-scope/admin-scope.service';
+import { right } from '@/shared/types/either';
 
 vi.mock('@/shared/lib/db', () => ({
   db: {}
 }));
 vi.mock('@/infra/database/repository/user/user-db.service');
+vi.mock('@/services/admin-scope/admin-scope.service', async () => {
+  const { right } = await import('@/shared/types/either');
+  const scope = {
+    adminId: 'admin-1',
+    role: 'president',
+    email: 'presidente@example.com',
+    dojoIds: []
+  };
+  return {
+    getAdminScope: vi.fn(async () => right(scope)),
+    requirePresident: vi.fn(async () => right(scope))
+  };
+});
 vi.mock('@/infra/storage/s3.service', () => ({
   deleteObject: vi.fn().mockResolvedValue(undefined)
 }));
@@ -253,6 +268,73 @@ describe('ApproveUser Service', () => {
         expect.not.objectContaining({ documentKey: null })
       );
       expect(deleteObject).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Permissão do sensei', () => {
+    const sensei = {
+      adminId: 'sensei-1',
+      role: 'sensei' as const,
+      email: 'sensei@example.com',
+      dojoIds: ['dojo-a']
+    };
+    const fromDojoA = { ...mockUser, dojoId: 'dojo-a', rank: 'Verde' };
+
+    beforeEach(() => {
+      vi.mocked(getAdminScope).mockResolvedValue(right(sensei));
+    });
+
+    it('aprova faixa colorida do próprio dojo', async () => {
+      vi.mocked(findUserById).mockResolvedValue(fromDojoA);
+      const result = await approveUser({
+        userId: 'user-123',
+        status: 'approved',
+        adminId: 'sensei-1'
+      });
+      expect(result.isRight()).toBe(true);
+    });
+
+    it('não decide aluno de outro dojo (404, como se não existisse)', async () => {
+      vi.mocked(findUserById).mockResolvedValue({
+        ...fromDojoA,
+        dojoId: 'dojo-x'
+      });
+      const result = await approveUser({
+        userId: 'user-123',
+        status: 'approved',
+        adminId: 'sensei-1'
+      });
+      if (result.isLeft()) expect(result.value.statusCode).toBe(404);
+      expect(updateUser).not.toHaveBeenCalled();
+    });
+
+    it('faixa preta só o presidente (403), nem para recusar', async () => {
+      vi.mocked(findUserById).mockResolvedValue({
+        ...fromDojoA,
+        rank: 'Preta'
+      });
+      const result = await approveUser({
+        userId: 'user-123',
+        status: 'rejected',
+        rejectionCategory: 'photo',
+        adminId: 'sensei-1'
+      });
+      if (result.isLeft()) expect(result.value.statusCode).toBe(403);
+      expect(updateUser).not.toHaveBeenCalled();
+    });
+
+    it('não aprova o próprio cadastro (403)', async () => {
+      vi.mocked(findUserById).mockResolvedValue({
+        ...fromDojoA,
+        email: 'sensei@example.com'
+      });
+      const result = await approveUser({
+        userId: 'user-123',
+        status: 'approved',
+        adminId: 'sensei-1'
+      });
+      if (result.isLeft()) expect(result.value.statusCode).toBe(403);
+      expect(updateUser).not.toHaveBeenCalled();
     });
   });
 });

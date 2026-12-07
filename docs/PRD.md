@@ -52,7 +52,20 @@ identifica sua carteirinha do ano.
 | `rejected` | Recusado | Bloqueado para pagamento e renovação de token; vê o motivo e pode corrigir e reenviar |
 | `revoked` | Carteirinha cancelada pela federação | Carteirinha inválida (inclusive no QR Code); não pode pagar; vê o motivo |
 
-Todo usuário nasce `pending`. A decisão é só do **admin da federação**:
+### Dojos e permissões dos admins
+
+- O praticante escolhe o **dojo** numa lista cadastrada pelo presidente. A matriz é a
+  **Puro Impacto** (São Paulo/SP).
+- **Presidente** (Shihan Jeovaldo): vê e decide todos os praticantes, cadastra dojos e admins,
+  define o sensei responsável de cada dojo e é o único que cancela/reativa carteirinha.
+- **Sensei** (admin de dojo): vê e aprova/recusa só os alunos dos dojos em que é responsável.
+  Não decide **faixa preta** nem o próprio cadastro: esses ficam com o presidente.
+- Dojo sem sensei responsável: os alunos ficam com o presidente.
+- Aluno que troca de dojo volta para análise, agora do sensei do dojo novo.
+- O presidente filtra por dojo, faixa, situação da carteirinha (válida, vencida, sem pagamento)
+  e vê quem aprovou cada cadastro.
+
+Todo usuário nasce `pending`. A decisão é de um **admin** (presidente ou sensei do dojo):
 
 - **Aprovar** exige perfil completo (nascimento, CPF, dojo, graduação, Sensei e foto) e o
   documento com CPF (RG/CNH), e só vale para cadastros `pending`. Ao aprovar, o documento é

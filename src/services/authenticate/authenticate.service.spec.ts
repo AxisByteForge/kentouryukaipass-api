@@ -210,6 +210,7 @@ describe('Authenticate Service', () => {
         lastName: 'User',
         cpf: '12345678900',
         phone: '11999999999',
+        role: 'president' as const,
         createdAt: new Date().toISOString()
       });
       codeIssuedTo({ userId: 'user-123' });
@@ -239,6 +240,7 @@ describe('Authenticate Service', () => {
         lastName: 'User',
         cpf: '12345678900',
         phone: '11999999999',
+        role: 'president' as const,
         createdAt: new Date().toISOString()
       };
 

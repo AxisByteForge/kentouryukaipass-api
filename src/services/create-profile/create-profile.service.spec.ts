@@ -19,6 +19,26 @@ vi.mock('@/shared/lib/db', () => ({
 vi.mock('@/infra/database/repository/user/user-db.service');
 vi.mock('@/shared/utils/karate-utils');
 vi.mock('@/shared/utils/normalizePhone');
+// Lista de dojos: qualquer nome em texto (cliente antigo) vira um dojo com
+// o mesmo nome; por id, devolve o dojo de teste
+vi.mock('@/infra/database/repository/dojos/dojos-db.service', () => ({
+  findDojoByName: vi.fn(async (name: string) => ({
+    id: `dojo-${name}`,
+    name,
+    city: 'São Paulo/SP',
+    isHeadquarters: false
+  })),
+  findDojoById: vi.fn(async (id: string) =>
+    id === '11111111-1111-4111-8111-111111111111'
+      ? {
+          id,
+          name: 'Puro Impacto',
+          city: 'São Paulo/SP',
+          isHeadquarters: true
+        }
+      : null
+  )
+}));
 vi.mock('@/infra/storage/s3.service', () => ({
   objectExists: vi.fn().mockResolvedValue(true),
   deleteObject: vi.fn().mockResolvedValue(undefined)
@@ -579,6 +599,83 @@ describe('CreateProfile Service', () => {
       const result = await run(approved, { documentKey: doc(3) });
       if (result.isRight()) expect(result.value.status).toBe('pending');
       expect(deleteObject).toHaveBeenCalledWith(doc(1), 'docs');
+    });
+  });
+
+  describe('Dojo da lista', () => {
+    const PURO_IMPACTO = '11111111-1111-4111-8111-111111111111';
+    const body = {
+      birthDate: '1990-01-01',
+      cpf: '12345678909',
+      rank: 'Verde',
+      sensei: 'Shihan Jeovaldo Barreto',
+      city: 'São Paulo/SP',
+      phone: '11999999999'
+    };
+    const approved = {
+      ...mockUser,
+      ...body,
+      dojoId: 'dojo-antigo',
+      dojo: 'Dojo Antigo',
+      photoUrl: 'https://bucket/users/user-123/p.jpg',
+      status: 'approved'
+    };
+
+    beforeEach(() => {
+      vi.mocked(updateUser).mockResolvedValue();
+    });
+
+    it('grava o id e o nome oficial do dojo escolhido', async () => {
+      vi.mocked(findUserById).mockResolvedValue({
+        ...mockUser,
+        cpf: body.cpf,
+        status: 'pending'
+      });
+      const result = await createProfile({
+        id: 'user-123',
+        body: { ...body, dojoId: PURO_IMPACTO }
+      });
+      expect(result.isRight()).toBe(true);
+      expect(updateUser).toHaveBeenCalledWith(
+        'user-123',
+        expect.objectContaining({ dojoId: PURO_IMPACTO, dojo: 'Puro Impacto' })
+      );
+    });
+
+    it('recusa dojo que não está na lista (422)', async () => {
+      vi.mocked(findUserById).mockResolvedValue(mockUser);
+      const result = await createProfile({
+        id: 'user-123',
+        body: { ...body, dojoId: '22222222-2222-4222-8222-222222222222' }
+      });
+      expect(result.isLeft()).toBe(true);
+      if (result.isLeft()) expect(result.value.statusCode).toBe(422);
+      expect(updateUser).not.toHaveBeenCalled();
+    });
+
+    it('exige o dojo (422)', async () => {
+      vi.mocked(findUserById).mockResolvedValue(mockUser);
+      const result = await createProfile({ id: 'user-123', body });
+      expect(result.isLeft()).toBe(true);
+      if (result.isLeft()) expect(result.value.statusCode).toBe(422);
+    });
+
+    it('aprovado que troca de dojo volta para análise (novo sensei)', async () => {
+      vi.mocked(findUserById).mockResolvedValue(approved);
+      const result = await createProfile({
+        id: 'user-123',
+        body: {
+          ...body,
+          dojoId: PURO_IMPACTO,
+          photoUrl: approved.photoUrl
+        }
+      });
+      if (result.isRight()) {
+        expect(result.value).toMatchObject({
+          status: 'pending',
+          sentToReview: true
+        });
+      }
     });
   });
 });

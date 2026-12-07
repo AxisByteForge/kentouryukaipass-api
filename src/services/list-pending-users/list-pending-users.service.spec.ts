@@ -7,6 +7,19 @@ vi.mock('@/shared/lib/db', () => ({
   db: {}
 }));
 vi.mock('@/infra/database/repository/user/user-db.service');
+vi.mock('@/services/admin-scope/admin-scope.service', async () => {
+  const { right } = await import('@/shared/types/either');
+  const scope = {
+    adminId: 'admin-1',
+    role: 'president',
+    email: 'presidente@example.com',
+    dojoIds: []
+  };
+  return {
+    getAdminScope: vi.fn(async () => right(scope)),
+    requirePresident: vi.fn(async () => right(scope))
+  };
+});
 vi.mock('@/infra/storage/s3.service', () => ({
   getPresignedGetUrl: vi.fn()
 }));
@@ -47,7 +60,11 @@ describe('ListPendingUsers Service', () => {
       total: 2
     });
 
-    const result = await listPendingUsers({ limit: 50, offset: 0 });
+    const result = await listPendingUsers({
+      adminId: 'admin-1',
+      limit: 50,
+      offset: 0
+    });
 
     expect(result.isRight()).toBe(true);
     if (result.isRight()) {
@@ -57,7 +74,10 @@ describe('ListPendingUsers Service', () => {
       expect(result.value.offset).toBe(0);
     }
 
-    expect(findUsersByStatus).toHaveBeenCalledWith('pending', 50, 0);
+    expect(findUsersByStatus).toHaveBeenCalledWith('pending', 50, 0, {
+      dojoId: undefined,
+      scopeDojoIds: undefined
+    });
   });
 
   it('should return empty list when no pending users exist', async () => {
@@ -66,7 +86,11 @@ describe('ListPendingUsers Service', () => {
       total: 0
     });
 
-    const result = await listPendingUsers({ limit: 50, offset: 0 });
+    const result = await listPendingUsers({
+      adminId: 'admin-1',
+      limit: 50,
+      offset: 0
+    });
 
     expect(result.isRight()).toBe(true);
     if (result.isRight()) {
@@ -81,7 +105,11 @@ describe('ListPendingUsers Service', () => {
       total: 2
     });
 
-    const result = await listPendingUsers({ limit: 1, offset: 1 });
+    const result = await listPendingUsers({
+      adminId: 'admin-1',
+      limit: 1,
+      offset: 1
+    });
 
     expect(result.isRight()).toBe(true);
     if (result.isRight()) {
@@ -91,7 +119,10 @@ describe('ListPendingUsers Service', () => {
       expect(result.value.offset).toBe(1);
     }
 
-    expect(findUsersByStatus).toHaveBeenCalledWith('pending', 1, 1);
+    expect(findUsersByStatus).toHaveBeenCalledWith('pending', 1, 1, {
+      dojoId: undefined,
+      scopeDojoIds: undefined
+    });
   });
 
   it('entrega link temporário do documento e nunca a chave interna', async () => {
@@ -105,6 +136,7 @@ describe('ListPendingUsers Service', () => {
     });
 
     const result = await listPendingUsers({
+      adminId: 'admin-1',
       limit: 50,
       offset: 0,
       documentBucketName: 'docs'
@@ -130,7 +162,11 @@ describe('ListPendingUsers Service', () => {
       new Error('Database connection failed')
     );
 
-    const result = await listPendingUsers({ limit: 50, offset: 0 });
+    const result = await listPendingUsers({
+      adminId: 'admin-1',
+      limit: 50,
+      offset: 0
+    });
 
     expect(result.isLeft()).toBe(true);
     if (result.isLeft()) {

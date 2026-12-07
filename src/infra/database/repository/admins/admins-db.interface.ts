@@ -1,3 +1,5 @@
+import type { AdminRole } from '@/shared/utils/adminScope';
+
 export interface AdminsDbData {
   id: string;
   name: string;
@@ -5,5 +7,6 @@ export interface AdminsDbData {
   email: string;
   cpf: string;
   phone: string;
+  role: AdminRole;
   createdAt: string;
 }

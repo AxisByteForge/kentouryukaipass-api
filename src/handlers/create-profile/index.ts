@@ -10,7 +10,9 @@ const schema = z.object({
   birthDate: z.string(),
   city: z.string(),
   cpf: z.string().refine(isValidCpf, { message: 'Invalid CPF' }),
-  dojo: z.string(),
+  dojoId: z.string().uuid().optional(),
+  // Legado (app antigo): nome do dojo; precisa bater com a lista
+  dojo: z.string().optional(),
   rank: z.string(),
   sensei: z.string(),
   phone: z.string(),
