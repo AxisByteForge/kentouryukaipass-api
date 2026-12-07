@@ -1,16 +1,20 @@
-import { asc, count, desc, eq, sql } from 'drizzle-orm';
+import { asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@/shared/lib/db';
 
-import { admins, dojos, users } from '../../schemas';
+import { admins, dojoSenseis, dojos, users } from '../../schemas';
+
+export interface DojoSensei {
+  id: string;
+  name: string;
+}
 
 export interface DojoDbData {
   id: string;
   name: string;
   city: string;
   isHeadquarters: boolean;
-  responsibleAdminId?: string;
-  /** Nome do sensei responsável (só nas listas do admin) */
-  responsibleName?: string;
+  /** Senseis responsáveis (vazio: os alunos ficam com o presidente) */
+  senseis: DojoSensei[];
   /** Praticantes vinculados (só nas listas do admin) */
   practitioners?: number;
 }
@@ -19,11 +23,7 @@ const select = {
   id: dojos.id,
   name: dojos.name,
   city: dojos.city,
-  isHeadquarters: dojos.isHeadquarters,
-  responsibleAdminId: dojos.responsibleAdminId,
-  responsibleName: sql<
-    string | null
-  >`nullif(trim(${admins.name} || ' ' || ${admins.lastName}), '')`
+  isHeadquarters: dojos.isHeadquarters
 };
 
 type Row = {
@@ -31,20 +31,44 @@ type Row = {
   name: string;
   city: string;
   isHeadquarters: boolean;
-  responsibleAdminId: string | null;
-  responsibleName: string | null;
   practitioners?: number;
 };
 
-const toData = (row: Row): DojoDbData => ({
-  id: row.id,
-  name: row.name,
-  city: row.city,
-  isHeadquarters: row.isHeadquarters,
-  responsibleAdminId: row.responsibleAdminId ?? undefined,
-  responsibleName: row.responsibleName ?? undefined,
-  practitioners: row.practitioners
-});
+/** Senseis de cada dojo, por nome. */
+const senseisByDojo = async (
+  dojoIds: string[]
+): Promise<Map<string, DojoSensei[]>> => {
+  const map = new Map<string, DojoSensei[]>();
+  if (!dojoIds.length) return map;
+  const rows = await db
+    .select({
+      dojoId: dojoSenseis.dojoId,
+      id: admins.id,
+      name: sql<string>`trim(${admins.name} || ' ' || ${admins.lastName})`
+    })
+    .from(dojoSenseis)
+    .innerJoin(admins, eq(admins.id, dojoSenseis.adminId))
+    .where(inArray(dojoSenseis.dojoId, dojoIds))
+    .orderBy(asc(admins.name), asc(admins.lastName));
+  for (const row of rows) {
+    const list = map.get(row.dojoId) ?? [];
+    list.push({ id: row.id, name: row.name });
+    map.set(row.dojoId, list);
+  }
+  return map;
+};
+
+const withSenseis = async (rows: Row[]): Promise<DojoDbData[]> => {
+  const senseis = await senseisByDojo(rows.map((row) => row.id));
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    city: row.city,
+    isHeadquarters: row.isHeadquarters,
+    senseis: senseis.get(row.id) ?? [],
+    practitioners: row.practitioners
+  }));
+};
 
 /** Matriz primeiro, depois por nome. */
 export const listDojos = async (): Promise<DojoDbData[]> => {
@@ -59,73 +83,94 @@ export const listDojos = async (): Promise<DojoDbData[]> => {
       practitioners: sql<number>`coalesce(${practitioners.total}, 0)::int`
     })
     .from(dojos)
-    .leftJoin(admins, eq(admins.id, dojos.responsibleAdminId))
     .leftJoin(practitioners, eq(practitioners.dojoId, dojos.id))
     .orderBy(desc(dojos.isHeadquarters), asc(dojos.name));
-  return rows.map(toData);
+  return withSenseis(rows);
 };
 
 export const findDojoById = async (id: string): Promise<DojoDbData | null> => {
-  const [row] = await db
+  const rows = await db
     .select(select)
     .from(dojos)
-    .leftJoin(admins, eq(admins.id, dojos.responsibleAdminId))
     .where(eq(dojos.id, id))
     .limit(1);
-  return row ? toData(row) : null;
+  const [dojo] = await withSenseis(rows);
+  return dojo ?? null;
 };
 
 /** Para clientes antigos que ainda mandam o nome do dojo como texto. */
 export const findDojoByName = async (
   name: string
 ): Promise<DojoDbData | null> => {
-  const [row] = await db
+  const rows = await db
     .select(select)
     .from(dojos)
-    .leftJoin(admins, eq(admins.id, dojos.responsibleAdminId))
     .where(sql`lower(${dojos.name}) = lower(${name.trim()})`)
     .limit(1);
-  return row ? toData(row) : null;
+  const [dojo] = await withSenseis(rows);
+  return dojo ?? null;
+};
+
+/** Ids dos dojos pelos quais o admin responde. */
+export const findDojoIdsBySensei = async (
+  adminId: string
+): Promise<string[]> => {
+  const rows = await db
+    .select({ id: dojoSenseis.dojoId })
+    .from(dojoSenseis)
+    .where(eq(dojoSenseis.adminId, adminId));
+  return rows.map((row) => row.id);
 };
 
 export const createDojo = async (data: {
   name: string;
   city: string;
-  responsibleAdminId?: string | null;
-}): Promise<string> => {
-  const [row] = await db
-    .insert(dojos)
-    .values({
-      name: data.name,
-      city: data.city,
-      responsibleAdminId: data.responsibleAdminId ?? null
-    })
-    .returning({ id: dojos.id });
-  return row.id;
-};
+  senseiIds?: string[];
+}): Promise<string> =>
+  db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(dojos)
+      .values({ name: data.name, city: data.city })
+      .returning({ id: dojos.id });
+    if (data.senseiIds?.length) {
+      await tx
+        .insert(dojoSenseis)
+        .values(data.senseiIds.map((adminId) => ({ dojoId: row.id, adminId })));
+    }
+    return row.id;
+  });
 
 /**
  * Atualiza o dojo. Se o nome mudou, atualiza também o nome gravado nos
- * praticantes (é o que sai impresso na carteirinha).
+ * praticantes (é o que sai impresso na carteirinha). `senseiIds` informado
+ * substitui a lista inteira de senseis.
  */
 export const updateDojo = async (
   id: string,
   data: {
     name?: string;
     city?: string;
-    responsibleAdminId?: string | null;
+    senseiIds?: string[];
   }
 ): Promise<void> => {
   await db.transaction(async (tx) => {
     await tx
       .update(dojos)
-      .set({ ...data, updatedAt: new Date() })
+      .set({ name: data.name, city: data.city, updatedAt: new Date() })
       .where(eq(dojos.id, id));
     if (data.name !== undefined) {
       await tx
         .update(users)
         .set({ dojo: data.name, updatedAt: new Date() })
         .where(eq(users.dojoId, id));
+    }
+    if (data.senseiIds !== undefined) {
+      await tx.delete(dojoSenseis).where(eq(dojoSenseis.dojoId, id));
+      if (data.senseiIds.length) {
+        await tx
+          .insert(dojoSenseis)
+          .values(data.senseiIds.map((adminId) => ({ dojoId: id, adminId })));
+      }
     }
   });
 };

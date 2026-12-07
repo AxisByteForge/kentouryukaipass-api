@@ -118,7 +118,8 @@ Guia completo com exemplo de handler novo: `docs/CONVENTIONS.md`.
   não mude para chave fixa. Se o banco não tiver nenhuma foto em uso, a etapa das fotos não apaga nada.
 - **Permissões de admin** (`admins.role`, regra em `src/shared/utils/adminScope.ts`): `president` vê e
   decide tudo; `sensei` só vê e decide praticantes dos dojos em que é responsável
-  (`dojos.responsible_admin_id`; um sensei pode ter vários dojos). Faixa preta e o próprio cadastro do
+  (tabela `dojo_senseis`: um dojo pode ter vários senseis e um sensei vários dojos; `senseiIds` na
+  edição substitui a lista inteira). Faixa preta e o próprio cadastro do
   sensei (mesmo e-mail ou CPF) só o presidente decide. Cancelar/reativar carteirinha e cadastrar dojos e
   admins: só presidente. A permissão é lida do banco a cada requisição (`getAdminScope`), **não** do token.
   Aluno de outro dojo responde 404 na aprovação (não vaza que existe). Praticante sem dojo ou de dojo sem

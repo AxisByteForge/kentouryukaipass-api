@@ -6,7 +6,8 @@ import {
   type AdminScope
 } from '@/shared/utils/adminScope';
 
-import { Admin, admins, dojos, users } from '../../schemas';
+import { Admin, admins, users } from '../../schemas';
+import { findDojoIdsBySensei } from '../dojos/dojos-db.service';
 import { AdminsDbData } from './admins-db.interface';
 
 const toRole = (value: string | null | undefined): AdminRole =>
@@ -60,16 +61,12 @@ export const findAdminScope = async (
 ): Promise<AdminScope | null> => {
   const admin = await findAdminById(adminId);
   if (!admin) return null;
-  const rows = await db
-    .select({ id: dojos.id })
-    .from(dojos)
-    .where(eq(dojos.responsibleAdminId, adminId));
   return {
     adminId: admin.id,
     role: admin.role,
     email: admin.email,
     cpf: admin.cpf || undefined,
-    dojoIds: rows.map((row) => row.id)
+    dojoIds: await findDojoIdsBySensei(adminId)
   };
 };
 

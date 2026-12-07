@@ -22,14 +22,15 @@ export const listDojosAdmin = adminHandler(async (_event, adminId) =>
 
 const name = z.string().trim().min(2).max(255);
 const city = z.string().trim().min(2).max(255);
-const responsibleAdminId = z.string().uuid().nullable().optional();
+// Lista completa dos senseis do dojo (substitui a anterior); [] = nenhum
+const senseiIds = z.array(z.string().uuid()).max(20).optional();
 
-const createSchema = z.object({ name, city, responsibleAdminId });
+const createSchema = z.object({ name, city, senseiIds });
 const updateSchema = z.object({
   dojoId: z.string().uuid(),
   name: name.optional(),
   city: city.optional(),
-  responsibleAdminId
+  senseiIds
 });
 
 export const createDojo = adminHandler(async (event, adminId) => {

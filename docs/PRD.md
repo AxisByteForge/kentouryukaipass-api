@@ -57,7 +57,8 @@ identifica sua carteirinha do ano.
 - O praticante escolhe o **dojo** numa lista cadastrada pelo presidente. A matriz é a
   **Puro Impacto** (São Paulo/SP).
 - **Presidente** (Shihan Jeovaldo): vê e decide todos os praticantes, cadastra dojos e admins,
-  define o sensei responsável de cada dojo e é o único que cancela/reativa carteirinha.
+  define os senseis responsáveis de cada dojo (um dojo pode ter vários senseis, e um sensei
+  pode cuidar de vários dojos) e é o único que cancela/reativa carteirinha.
 - **Sensei** (admin de dojo): vê e aprova/recusa só os alunos dos dojos em que é responsável.
   Não decide **faixa preta** nem o próprio cadastro: esses ficam com o presidente.
 - Dojo sem sensei responsável: os alunos ficam com o presidente.

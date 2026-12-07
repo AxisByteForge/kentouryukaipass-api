@@ -33,7 +33,8 @@ const dojo = (id: string) => ({
   id,
   name: `Dojo ${id}`,
   city: 'São Paulo/SP',
-  isHeadquarters: false
+  isHeadquarters: false,
+  senseis: []
 });
 
 describe('AdminTeam Service', () => {

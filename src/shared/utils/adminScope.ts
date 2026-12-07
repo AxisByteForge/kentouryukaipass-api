@@ -6,7 +6,7 @@ import { beltCategoryFromRank } from './karate-utils';
  * - president: vê e decide todos os praticantes, aprova faixa preta, cancela
  *   carteirinha, cadastra dojos e admins.
  * - sensei: só vê e decide os praticantes dos dojos em que é responsável
- *   (dojos.responsible_admin_id), exceto faixa preta e o próprio cadastro.
+ *   (tabela dojo_senseis), exceto faixa preta e o próprio cadastro.
  * Praticante sem dojo, ou de dojo sem responsável: só o presidente.
  */
 export const ADMIN_ROLES = ['president', 'sensei'] as const;

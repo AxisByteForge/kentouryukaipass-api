@@ -33,21 +33,25 @@ export const listPublicDojos = async (): Promise<
   });
 };
 
-const checkResponsible = async (
-  responsibleAdminId?: string | null
-): Promise<Failure | null> => {
-  if (!responsibleAdminId) return null;
-  const admin = await findAdminById(responsibleAdminId);
-  return admin
-    ? null
-    : { reason: 'Responsible administrator not found', statusCode: 404 };
+/** Senseis sem repetição; todos precisam existir como admin. */
+const checkSenseis = async (
+  senseiIds?: string[]
+): Promise<Either<Failure, string[] | undefined>> => {
+  if (senseiIds === undefined) return right(undefined);
+  const unique = senseiIds.filter((id, i) => senseiIds.indexOf(id) === i);
+  for (const id of unique) {
+    if (!(await findAdminById(id))) {
+      return left({ reason: 'Sensei not found', statusCode: 404 });
+    }
+  }
+  return right(unique);
 };
 
 export const createDojoAsPresident = async (input: {
   adminId: string;
   name: string;
   city: string;
-  responsibleAdminId?: string | null;
+  senseiIds?: string[];
 }): Promise<Either<Failure, DojoDbData>> => {
   const president = await requirePresident(input.adminId);
   if (president.isLeft()) return left(president.value);
@@ -58,10 +62,14 @@ export const createDojoAsPresident = async (input: {
       statusCode: 409
     });
   }
-  const invalid = await checkResponsible(input.responsibleAdminId);
-  if (invalid) return left(invalid);
+  const senseis = await checkSenseis(input.senseiIds);
+  if (senseis.isLeft()) return left(senseis.value);
 
-  const id = await createDojo(input);
+  const id = await createDojo({
+    name: input.name,
+    city: input.city,
+    senseiIds: senseis.value
+  });
   return right((await findDojoById(id)) as DojoDbData);
 };
 
@@ -70,7 +78,7 @@ export const updateDojoAsPresident = async (input: {
   dojoId: string;
   name?: string;
   city?: string;
-  responsibleAdminId?: string | null;
+  senseiIds?: string[];
 }): Promise<Either<Failure, DojoDbData>> => {
   const president = await requirePresident(input.adminId);
   if (president.isLeft()) return left(president.value);
@@ -87,18 +95,18 @@ export const updateDojoAsPresident = async (input: {
       });
     }
   }
-  const invalid = await checkResponsible(input.responsibleAdminId);
-  if (invalid) return left(invalid);
+  const senseis = await checkSenseis(input.senseiIds);
+  if (senseis.isLeft()) return left(senseis.value);
 
   await updateDojo(input.dojoId, {
     name: input.name,
     city: input.city,
-    responsibleAdminId: input.responsibleAdminId
+    senseiIds: senseis.value
   });
   return right((await findDojoById(input.dojoId)) as DojoDbData);
 };
 
-/** Lista completa (com responsável e nº de praticantes): só presidente. */
+/** Lista completa (com senseis e nº de praticantes): só presidente. */
 export const listDojosAsPresident = async (
   adminId: string
 ): Promise<Either<Failure, { dojos: DojoDbData[] }>> => {
