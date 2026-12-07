@@ -88,10 +88,36 @@ export const createAdmin = async (data: {
   email: string;
   name: string;
   lastName: string;
+  cpf: string;
+  phone: string;
   role: AdminRole;
 }): Promise<AdminsDbData> => {
   const [row] = await db.insert(admins).values(data).returning();
   return userDbData(row);
+};
+
+/** CPF guardado só com dígitos. */
+export const findAdminByCpf = async (
+  cpf: string
+): Promise<AdminsDbData | null> => {
+  const [row] = await db
+    .select()
+    .from(admins)
+    .where(eq(admins.cpf, cpf))
+    .limit(1);
+  return row ? userDbData(row) : null;
+};
+
+export const updateAdmin = async (
+  id: string,
+  data: { name: string; lastName: string; cpf: string; phone: string }
+): Promise<AdminsDbData | null> => {
+  const [row] = await db
+    .update(admins)
+    .set(data)
+    .where(eq(admins.id, id))
+    .returning();
+  return row ? userDbData(row) : null;
 };
 
 export const updateUserStatus = async (

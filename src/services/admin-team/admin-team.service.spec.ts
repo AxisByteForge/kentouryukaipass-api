@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createAdmin,
+  findAdminByCpf,
   findAdminByEmail,
-  findAdminById
+  findAdminById,
+  updateAdmin
 } from '@/infra/database/repository/admins/admins-db.service';
 import { listDojos } from '@/infra/database/repository/dojos/dojos-db.service';
 import { findUserByEmail } from '@/infra/database/repository/user/user-db.service';
@@ -11,7 +13,11 @@ import {
   requireAdminRole
 } from '@/services/admin-scope/admin-scope.service';
 import { right } from '@/shared/types/either';
-import { createAdminAsAdmin, getAdminMe } from './admin-team.service';
+import {
+  createAdminAsAdmin,
+  getAdminMe,
+  updateAdminAsAdmin
+} from './admin-team.service';
 
 vi.mock('@/shared/lib/db', () => ({ db: {} }));
 vi.mock('@/infra/database/repository/admins/admins-db.service');
@@ -24,8 +30,8 @@ const admin = {
   name: 'Marcos',
   lastName: 'Tanaka',
   email: 'marcos@example.com',
-  cpf: '',
-  phone: '',
+  cpf: '52998224725',
+  phone: '11987654321',
   role: 'sensei' as const,
   createdAt: ''
 };
@@ -67,6 +73,7 @@ describe('AdminTeam Service', () => {
   it('cria sensei com e-mail normalizado', async () => {
     vi.mocked(findAdminByEmail).mockResolvedValue(null);
     vi.mocked(findUserByEmail).mockResolvedValue(null);
+    vi.mocked(findAdminByCpf).mockResolvedValue(null);
     vi.mocked(createAdmin).mockResolvedValue(admin);
 
     const result = await createAdminAsAdmin({
@@ -74,12 +81,76 @@ describe('AdminTeam Service', () => {
       email: '  Marcos@Example.com ',
       name: 'Marcos',
       lastName: 'Tanaka',
+      cpf: '52998224725',
+      phone: '11987654321',
       role: 'sensei'
     });
     expect(result.isRight()).toBe(true);
     expect(createAdmin).toHaveBeenCalledWith(
-      expect.objectContaining({ email: 'marcos@example.com', role: 'sensei' })
+      expect.objectContaining({
+        email: 'marcos@example.com',
+        cpf: '52998224725',
+        phone: '11987654321',
+        role: 'sensei'
+      })
     );
+  });
+
+  it('recusa CPF que já está em outro acesso (409)', async () => {
+    vi.mocked(findAdminByEmail).mockResolvedValue(null);
+    vi.mocked(findUserByEmail).mockResolvedValue(null);
+    vi.mocked(findAdminByCpf).mockResolvedValue({ ...admin, id: 'outro' });
+    const result = await createAdminAsAdmin({
+      adminId: 'p',
+      email: 'novo@example.com',
+      name: 'Novo',
+      lastName: 'Sensei',
+      cpf: '52998224725',
+      phone: '11987654321',
+      role: 'sensei'
+    });
+    if (result.isLeft()) expect(result.value.statusCode).toBe(409);
+    expect(createAdmin).not.toHaveBeenCalled();
+  });
+
+  it('completa CPF e telefone de um sensei já cadastrado', async () => {
+    vi.mocked(findAdminById).mockResolvedValue({
+      ...admin,
+      cpf: '',
+      phone: ''
+    });
+    vi.mocked(findAdminByCpf).mockResolvedValue(null);
+    vi.mocked(updateAdmin).mockResolvedValue(admin);
+    const result = await updateAdminAsAdmin({
+      adminId: 'p',
+      memberId: 'sensei-1',
+      name: ' Marcos ',
+      lastName: 'Tanaka',
+      cpf: '52998224725',
+      phone: '11987654321'
+    });
+    expect(result.isRight()).toBe(true);
+    expect(updateAdmin).toHaveBeenCalledWith('sensei-1', {
+      name: 'Marcos',
+      lastName: 'Tanaka',
+      cpf: '52998224725',
+      phone: '11987654321'
+    });
+  });
+
+  it('manter o próprio CPF ao editar não conta como repetido', async () => {
+    vi.mocked(findAdminById).mockResolvedValue(admin);
+    vi.mocked(findAdminByCpf).mockResolvedValue(admin);
+    vi.mocked(updateAdmin).mockResolvedValue(admin);
+    const result = await updateAdminAsAdmin({
+      adminId: 'p',
+      memberId: 'sensei-1',
+      name: 'Marcos',
+      lastName: 'Tanaka',
+      cpf: '52998224725',
+      phone: '11987654321'
+    });
+    expect(result.isRight()).toBe(true);
   });
 
   it('recusa e-mail que já é de praticante (perderia a carteirinha)', async () => {
@@ -99,6 +170,8 @@ describe('AdminTeam Service', () => {
       email: 'marcos@example.com',
       name: 'Marcos',
       lastName: 'Tanaka',
+      cpf: '52998224725',
+      phone: '11987654321',
       role: 'sensei'
     });
     if (result.isLeft()) expect(result.value.statusCode).toBe(409);
