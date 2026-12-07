@@ -7,6 +7,8 @@ export interface ListPendingUsersRequest {
   adminId: string;
   /** id do dojo, ou 'none' para praticantes sem dojo (só presidente) */
   dojoId?: string;
+  /** Faixa exata (ex.: 'Branca', 'Preta') */
+  rank?: string;
   limit: number;
   offset: number;
   /** Para testes; padrão: process.env.DOCUMENT_BUCKET_NAME */

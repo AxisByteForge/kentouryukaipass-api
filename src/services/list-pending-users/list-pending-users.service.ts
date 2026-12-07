@@ -35,7 +35,11 @@ export const listPendingUsers = async (
       'pending',
       input.limit,
       input.offset,
-      { dojoId: input.dojoId, scopeDojoIds: visibleDojoIds(scope.value) }
+      {
+        dojoId: input.dojoId,
+        rank: input.rank,
+        scopeDojoIds: visibleDojoIds(scope.value)
+      }
     );
 
     // Documento (RG/CNH) para o admin conferir: link temporário (15 min) ao
