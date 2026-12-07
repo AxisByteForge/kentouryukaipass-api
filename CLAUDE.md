@@ -119,7 +119,7 @@ Guia completo com exemplo de handler novo: `docs/CONVENTIONS.md`.
 - **Permissões de admin** (`admins.role`, regra em `src/shared/utils/adminScope.ts`): `admin` vê e
   decide tudo; `sensei` só vê e decide praticantes dos dojos em que é responsável
   (tabela `dojo_senseis`: um dojo pode ter vários senseis e um sensei vários dojos; `senseiIds` na
-  edição substitui a lista inteira). Faixa preta e o próprio cadastro do
+  edição substitui a lista inteira; só admins com papel `sensei` entram, admin → 422, porque já vê tudo). Faixa preta e o próprio cadastro do
   sensei (mesmo e-mail ou CPF) só o admin decide. Cancelar/reativar carteirinha e cadastrar dojos e
   admins: só admin. A permissão é lida do banco a cada requisição (`getAdminScope`), **não** do token.
   Aluno de outro dojo responde 404 na aprovação (não vaza que existe). Praticante sem dojo ou de dojo sem

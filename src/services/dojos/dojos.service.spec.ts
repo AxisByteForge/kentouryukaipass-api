@@ -106,6 +106,29 @@ describe('Dojos Service', () => {
     );
   });
 
+  it('admin não entra como sensei de dojo (já vê todos) → 422', async () => {
+    vi.mocked(findDojoByName).mockResolvedValue(null);
+    vi.mocked(findAdminById).mockResolvedValue({
+      id: 'admin-1',
+      name: 'Jeovaldo',
+      lastName: 'Barreto',
+      email: 'j@x.com',
+      cpf: '',
+      phone: '',
+      role: 'admin',
+      createdAt: ''
+    });
+    const result = await createDojoAsAdmin({
+      adminId: 'p',
+      name: 'Dojo Novo',
+      city: 'Taubaté/SP',
+      senseiIds: ['admin-1']
+    });
+    expect(result.isLeft()).toBe(true);
+    if (result.isLeft()) expect(result.value.statusCode).toBe(422);
+    expect(createDojo).not.toHaveBeenCalled();
+  });
+
   it('sensei inexistente é recusado (404)', async () => {
     vi.mocked(findDojoByName).mockResolvedValue(null);
     vi.mocked(findAdminById).mockResolvedValue(null);

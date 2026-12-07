@@ -40,8 +40,14 @@ const checkSenseis = async (
   if (senseiIds === undefined) return right(undefined);
   const unique = senseiIds.filter((id, i) => senseiIds.indexOf(id) === i);
   for (const id of unique) {
-    if (!(await findAdminById(id))) {
-      return left({ reason: 'Sensei not found', statusCode: 404 });
+    const admin = await findAdminById(id);
+    if (!admin) return left({ reason: 'Sensei not found', statusCode: 404 });
+    // Admin já vê todos os dojos: vinculá-lo a um dojo não teria efeito
+    if (admin.role !== 'sensei') {
+      return left({
+        reason: 'Only senseis can be assigned to a dojo',
+        statusCode: 422
+      });
     }
   }
   return right(unique);
