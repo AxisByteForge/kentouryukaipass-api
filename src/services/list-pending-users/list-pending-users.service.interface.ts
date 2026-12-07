@@ -5,7 +5,7 @@ import type { PublicUserData } from '@/shared/utils/identityDocument';
 
 export interface ListPendingUsersRequest {
   adminId: string;
-  /** id do dojo, ou 'none' para praticantes sem dojo (só presidente) */
+  /** id do dojo, ou 'none' para praticantes sem dojo (só admin) */
   dojoId?: string;
   /** Faixa exata (ex.: 'Branca', 'Preta') */
   rank?: string;

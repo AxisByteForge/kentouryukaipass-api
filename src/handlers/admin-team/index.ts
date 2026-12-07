@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import {
-  createAdminAsPresident,
+  createAdminAsAdmin,
   getAdminMe,
-  listAdminsAsPresident
+  listAdminsAsAdmin
 } from '@/services/admin-team/admin-team.service';
 import { ADMIN_ROLES } from '@/shared/utils/adminScope';
 import { adminHandler } from '../_shared/admin-handler';
@@ -12,7 +12,7 @@ export const adminMe = adminHandler(async (_event, adminId) =>
 );
 
 export const listAdminTeam = adminHandler(async (_event, adminId) =>
-  listAdminsAsPresident(adminId)
+  listAdminsAsAdmin(adminId)
 );
 
 const createSchema = z.object({
@@ -24,5 +24,5 @@ const createSchema = z.object({
 
 export const createAdminMember = adminHandler(async (event, adminId) => {
   const body = createSchema.parse(JSON.parse(event.body || '{}'));
-  return createAdminAsPresident({ ...body, adminId });
+  return createAdminAsAdmin({ ...body, adminId });
 }, 201);

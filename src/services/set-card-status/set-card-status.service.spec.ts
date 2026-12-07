@@ -4,7 +4,7 @@ import {
   findUserById,
   updateUser
 } from '@/infra/database/repository/user/user-db.service';
-import { requirePresident } from '@/services/admin-scope/admin-scope.service';
+import { requireAdminRole } from '@/services/admin-scope/admin-scope.service';
 import { left } from '@/shared/types/either';
 
 vi.mock('@/shared/lib/db', () => ({ db: {} }));
@@ -13,13 +13,13 @@ vi.mock('@/services/admin-scope/admin-scope.service', async () => {
   const { right } = await import('@/shared/types/either');
   const scope = {
     adminId: 'admin-1',
-    role: 'president',
-    email: 'presidente@example.com',
+    role: 'admin',
+    email: 'admin@example.com',
     dojoIds: []
   };
   return {
     getAdminScope: vi.fn(async () => right(scope)),
-    requirePresident: vi.fn(async () => right(scope))
+    requireAdminRole: vi.fn(async () => right(scope))
   };
 });
 
@@ -41,9 +41,9 @@ describe('SetCardStatus Service', () => {
     vi.mocked(updateUser).mockResolvedValue();
   });
 
-  it('só o presidente cancela ou reativa (sensei recebe 403)', async () => {
-    vi.mocked(requirePresident).mockResolvedValueOnce(
-      left({ reason: 'Only the president can do this', statusCode: 403 })
+  it('só o admin cancela ou reativa (sensei recebe 403)', async () => {
+    vi.mocked(requireAdminRole).mockResolvedValueOnce(
+      left({ reason: 'Only an admin can do this', statusCode: 403 })
     );
 
     const result = await setCardStatus({

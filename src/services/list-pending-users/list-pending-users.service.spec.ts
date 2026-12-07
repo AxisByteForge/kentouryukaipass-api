@@ -11,13 +11,13 @@ vi.mock('@/services/admin-scope/admin-scope.service', async () => {
   const { right } = await import('@/shared/types/either');
   const scope = {
     adminId: 'admin-1',
-    role: 'president',
-    email: 'presidente@example.com',
+    role: 'admin',
+    email: 'admin@example.com',
     dojoIds: []
   };
   return {
     getAdminScope: vi.fn(async () => right(scope)),
-    requirePresident: vi.fn(async () => right(scope))
+    requireAdminRole: vi.fn(async () => right(scope))
   };
 });
 vi.mock('@/infra/storage/s3.service', () => ({

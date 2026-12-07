@@ -30,7 +30,7 @@ export const listPendingUsers = async (
       });
     }
 
-    // Sensei: só os dojos dele. Presidente: todos (ou o dojo filtrado).
+    // Sensei: só os dojos dele. Admin: todos (ou o dojo filtrado).
     const { data, total } = await findUsersByStatus(
       'pending',
       input.limit,

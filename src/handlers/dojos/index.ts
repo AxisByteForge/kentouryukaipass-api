@@ -1,10 +1,10 @@
 import type { APIGatewayProxyResult } from 'aws-lambda';
 import { z } from 'zod';
 import {
-  createDojoAsPresident,
-  listDojosAsPresident,
+  createDojoAsAdmin,
+  listDojosAsAdmin,
   listPublicDojos,
-  updateDojoAsPresident
+  updateDojoAsAdmin
 } from '@/services/dojos/dojos.service';
 import { adminHandler, jsonResponse } from '../_shared/admin-handler';
 
@@ -17,7 +17,7 @@ export const listDojosPublic = async (): Promise<APIGatewayProxyResult> => {
 };
 
 export const listDojosAdmin = adminHandler(async (_event, adminId) =>
-  listDojosAsPresident(adminId)
+  listDojosAsAdmin(adminId)
 );
 
 const name = z.string().trim().min(2).max(255);
@@ -35,10 +35,10 @@ const updateSchema = z.object({
 
 export const createDojo = adminHandler(async (event, adminId) => {
   const body = createSchema.parse(JSON.parse(event.body || '{}'));
-  return createDojoAsPresident({ ...body, adminId });
+  return createDojoAsAdmin({ ...body, adminId });
 }, 201);
 
 export const updateDojo = adminHandler(async (event, adminId) => {
   const body = updateSchema.parse(JSON.parse(event.body || '{}'));
-  return updateDojoAsPresident({ ...body, adminId });
+  return updateDojoAsAdmin({ ...body, adminId });
 });

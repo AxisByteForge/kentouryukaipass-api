@@ -17,7 +17,7 @@ export interface ListUsersRequest {
   adminId: string;
   status?: UserStatusFilter;
   search?: string;
-  /** id do dojo, ou 'none' para praticantes sem dojo (só presidente) */
+  /** id do dojo, ou 'none' para praticantes sem dojo (só admin) */
   dojoId?: string;
   rank?: string;
   card?: CardFilter;

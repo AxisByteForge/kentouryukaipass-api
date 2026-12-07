@@ -10,8 +10,14 @@ import { Admin, admins, users } from '../../schemas';
 import { findDojoIdsBySensei } from '../dojos/dojos-db.service';
 import { AdminsDbData } from './admins-db.interface';
 
-const toRole = (value: string | null | undefined): AdminRole =>
-  ADMIN_ROLES.includes(value as AdminRole) ? (value as AdminRole) : 'sensei';
+// 'president' era o nome antigo do papel 'admin' (aceito para não tirar o
+// acesso de ninguém enquanto o banco é atualizado)
+const toRole = (value: string | null | undefined): AdminRole => {
+  if (value === 'president') return 'admin';
+  return ADMIN_ROLES.includes(value as AdminRole)
+    ? (value as AdminRole)
+    : 'sensei';
+};
 
 const userDbData = (admin: Admin): AdminsDbData => ({
   id: admin.id,

@@ -7,7 +7,7 @@ import {
   listDojos,
   updateDojo
 } from '@/infra/database/repository/dojos/dojos-db.service';
-import { requirePresident } from '@/services/admin-scope/admin-scope.service';
+import { requireAdminRole } from '@/services/admin-scope/admin-scope.service';
 import { type Either, left, right } from '@/shared/types/either';
 import type { Failure } from '@/shared/types/failure.type';
 
@@ -47,14 +47,14 @@ const checkSenseis = async (
   return right(unique);
 };
 
-export const createDojoAsPresident = async (input: {
+export const createDojoAsAdmin = async (input: {
   adminId: string;
   name: string;
   city: string;
   senseiIds?: string[];
 }): Promise<Either<Failure, DojoDbData>> => {
-  const president = await requirePresident(input.adminId);
-  if (president.isLeft()) return left(president.value);
+  const allowed = await requireAdminRole(input.adminId);
+  if (allowed.isLeft()) return left(allowed.value);
 
   if (await findDojoByName(input.name)) {
     return left({
@@ -73,15 +73,15 @@ export const createDojoAsPresident = async (input: {
   return right((await findDojoById(id)) as DojoDbData);
 };
 
-export const updateDojoAsPresident = async (input: {
+export const updateDojoAsAdmin = async (input: {
   adminId: string;
   dojoId: string;
   name?: string;
   city?: string;
   senseiIds?: string[];
 }): Promise<Either<Failure, DojoDbData>> => {
-  const president = await requirePresident(input.adminId);
-  if (president.isLeft()) return left(president.value);
+  const allowed = await requireAdminRole(input.adminId);
+  if (allowed.isLeft()) return left(allowed.value);
 
   const dojo = await findDojoById(input.dojoId);
   if (!dojo) return left({ reason: 'Dojo not found', statusCode: 404 });
@@ -106,11 +106,11 @@ export const updateDojoAsPresident = async (input: {
   return right((await findDojoById(input.dojoId)) as DojoDbData);
 };
 
-/** Lista completa (com senseis e nº de praticantes): só presidente. */
-export const listDojosAsPresident = async (
+/** Lista completa (com senseis e nº de praticantes): só admin. */
+export const listDojosAsAdmin = async (
   adminId: string
 ): Promise<Either<Failure, { dojos: DojoDbData[] }>> => {
-  const president = await requirePresident(adminId);
-  if (president.isLeft()) return left(president.value);
+  const allowed = await requireAdminRole(adminId);
+  if (allowed.isLeft()) return left(allowed.value);
   return right({ dojos: await listDojos() });
 };

@@ -10,10 +10,10 @@ import {
 } from 'drizzle-orm/pg-core';
 import { admins } from './admins-schema';
 
-// Dojos (escolas) da Kentouryukai. Cadastrados pelo presidente; o praticante
+// Dojos (escolas) da Kentouryukai. Cadastrados pelo admin; o praticante
 // escolhe o dele na lista. Os senseis do dojo (dojo_senseis) só veem e analisam
 // os praticantes dos dojos pelos quais respondem. Dojo sem sensei: só o
-// presidente. Ver src/shared/utils/adminScope.ts
+// admin. Ver src/shared/utils/adminScope.ts
 export const dojos = pgTable(
   'dojos',
   {

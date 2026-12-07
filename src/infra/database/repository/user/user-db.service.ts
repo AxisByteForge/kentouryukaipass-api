@@ -188,7 +188,7 @@ export interface UserListFilters {
   search?: string;
   /**
    * Dojos que o admin pode ver (escopo do sensei). undefined = todos
-   * (presidente); lista vazia = nenhum praticante.
+   * (admin); lista vazia = nenhum praticante.
    */
   scopeDojoIds?: string[];
   /** Filtro escolhido na tela; 'none' = praticantes sem dojo */

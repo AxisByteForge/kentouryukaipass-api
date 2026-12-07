@@ -16,7 +16,7 @@ export const admins = pgTable(
     lastName: varchar('last_name', { length: 255 }).notNull(),
     cpf: varchar('cpf', { length: 20 }),
     phone: varchar('phone', { length: 20 }),
-    // Permissão: 'president' vê e decide tudo; 'sensei' só os praticantes
+    // Permissão: 'admin' vê e decide tudo; 'sensei' só os praticantes
     // dos dojos em que é responsável (ver ADMIN_ROLES em adminScope.ts)
     role: varchar('role', { length: 20 }).notNull().default('sensei'),
     createdAt: timestamp('created_at', { withTimezone: true })

@@ -13,7 +13,7 @@ export interface DojoDbData {
   name: string;
   city: string;
   isHeadquarters: boolean;
-  /** Senseis responsáveis (vazio: os alunos ficam com o presidente) */
+  /** Senseis responsáveis (vazio: os alunos ficam com o admin) */
   senseis: DojoSensei[];
   /** Praticantes vinculados (só nas listas do admin) */
   practitioners?: number;

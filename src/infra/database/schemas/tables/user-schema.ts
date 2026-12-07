@@ -26,7 +26,7 @@ export const users = pgTable(
     birthDate: timestamp('birth_date'),
     city: varchar('city', { length: 255 }),
     // dojoId decide quem analisa; dojo guarda o nome impresso na carteirinha
-    // (atualizado junto quando o presidente renomeia o dojo)
+    // (atualizado junto quando o admin renomeia o dojo)
     dojoId: uuid('dojo_id').references(() => dojos.id, {
       onDelete: 'set null'
     }),

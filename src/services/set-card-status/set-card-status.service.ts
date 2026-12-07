@@ -2,7 +2,7 @@ import {
   findUserById,
   updateUser
 } from '@/infra/database/repository/user/user-db.service';
-import { requirePresident } from '@/services/admin-scope/admin-scope.service';
+import { requireAdminRole } from '@/services/admin-scope/admin-scope.service';
 import { left, right } from '@/shared/types/either';
 import {
   REVOCATION_REASON_MIN,
@@ -20,9 +20,9 @@ import {
 export const setCardStatus = async (
   input: SetCardStatusRequest
 ): Promise<SetCardStatusResponse> => {
-  // Cancelar e reativar é decisão só do presidente
-  const president = await requirePresident(input.adminId);
-  if (president.isLeft()) return left(president.value);
+  // Cancelar e reativar é decisão só do admin
+  const allowed = await requireAdminRole(input.adminId);
+  if (allowed.isLeft()) return left(allowed.value);
 
   const user = await findUserById(input.userId);
 

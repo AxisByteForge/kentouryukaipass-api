@@ -102,7 +102,7 @@ cada container quente segura conexões e o Postgres satura. Avaliar RDS Proxy, P
 - [x] Data de validade da carteirinha — 12 meses a partir do pagamento (ver PRD e ADR-011).
 - [ ] Aviso de vencimento: a validade já é de 12 meses por pagamento, mas ninguém é avisado
       antes de vencer.
-- [x] Assinatura do presidente na frente da carteirinha: scan (`../assinatura.jpeg`) tratado por
+- [x] Assinatura do admin na frente da carteirinha: scan (`../assinatura.jpeg`) tratado por
       `npm run assets` em `ifkpass-web/src/assets/assinatura-shihan.webp`.
 - [ ] Histórico de pagamentos — `paymentDetails` guarda só o estado atual, sobrescrito a cada evento.
 - [x] Registro de quem aprovou/rejeitou e quando (`reviewedBy`, `reviewedAt`), motivo da

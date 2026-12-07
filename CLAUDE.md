@@ -116,14 +116,14 @@ Guia completo com exemplo de handler novo: `docs/CONVENTIONS.md`.
   `users/` que nenhum usuário referencia, com +24h. Fotos usam chave única por upload **de propósito**
   (o upload vai ao S3 antes do "Salvar"; sobrescrever trocaria a foto de um aprovado sem revisão) —
   não mude para chave fixa. Se o banco não tiver nenhuma foto em uso, a etapa das fotos não apaga nada.
-- **Permissões de admin** (`admins.role`, regra em `src/shared/utils/adminScope.ts`): `president` vê e
+- **Permissões de admin** (`admins.role`, regra em `src/shared/utils/adminScope.ts`): `admin` vê e
   decide tudo; `sensei` só vê e decide praticantes dos dojos em que é responsável
   (tabela `dojo_senseis`: um dojo pode ter vários senseis e um sensei vários dojos; `senseiIds` na
   edição substitui a lista inteira). Faixa preta e o próprio cadastro do
-  sensei (mesmo e-mail ou CPF) só o presidente decide. Cancelar/reativar carteirinha e cadastrar dojos e
-  admins: só presidente. A permissão é lida do banco a cada requisição (`getAdminScope`), **não** do token.
+  sensei (mesmo e-mail ou CPF) só o admin decide. Cancelar/reativar carteirinha e cadastrar dojos e
+  admins: só admin. A permissão é lida do banco a cada requisição (`getAdminScope`), **não** do token.
   Aluno de outro dojo responde 404 na aprovação (não vaza que existe). Praticante sem dojo ou de dojo sem
-  responsável: só o presidente vê.
+  responsável: só o admin vê.
 - **Dojo é lista** (`dojos`): o praticante manda `dojoId` no perfil; `users.dojo` guarda o nome impresso
   (renomear o dojo atualiza os alunos). Ainda aceita `dojo` em texto se bater com um nome cadastrado
   (apps antigos). Trocar de dojo devolve o cadastro para análise do sensei novo.

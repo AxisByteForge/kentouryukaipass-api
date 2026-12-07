@@ -6,10 +6,10 @@ import {
   visibleDojoIds
 } from './adminScope';
 
-const president: AdminScope = {
+const fullAdmin: AdminScope = {
   adminId: 'p',
-  role: 'president',
-  email: 'presidente@example.com',
+  role: 'admin',
+  email: 'admin@example.com',
   dojoIds: []
 };
 const sensei: AdminScope = {
@@ -27,10 +27,10 @@ const student = {
 };
 
 describe('adminScope', () => {
-  it('presidente vê e decide qualquer um, inclusive sem dojo e faixa preta', () => {
-    expect(visibleDojoIds(president)).toBeUndefined();
-    expect(canSeeUser(president, { dojoId: null })).toBe(true);
-    expect(reviewDenial(president, { ...student, rank: 'Preta' })).toBeNull();
+  it('admin vê e decide qualquer um, inclusive sem dojo e faixa preta', () => {
+    expect(visibleDojoIds(fullAdmin)).toBeUndefined();
+    expect(canSeeUser(fullAdmin, { dojoId: null })).toBe(true);
+    expect(reviewDenial(fullAdmin, { ...student, rank: 'Preta' })).toBeNull();
   });
 
   it('sensei vê só os dojos em que é responsável (pode ter mais de um)', () => {
@@ -50,7 +50,7 @@ describe('adminScope', () => {
     );
   });
 
-  it('faixa preta só o presidente', () => {
+  it('faixa preta só o admin', () => {
     expect(reviewDenial(sensei, { ...student, rank: 'Preta' })).toBe(
       'black_belt'
     );

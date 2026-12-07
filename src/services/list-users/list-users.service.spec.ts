@@ -9,10 +9,10 @@ vi.mock('@/shared/lib/db', () => ({ db: {} }));
 vi.mock('@/infra/database/repository/user/user-db.service');
 vi.mock('@/services/admin-scope/admin-scope.service');
 
-const president: AdminScope = {
+const fullAdmin: AdminScope = {
   adminId: 'admin-1',
-  role: 'president',
-  email: 'presidente@example.com',
+  role: 'admin',
+  email: 'admin@example.com',
   dojoIds: []
 };
 const sensei: AdminScope = {
@@ -32,10 +32,10 @@ const base = {
 describe('ListUsers Service', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(getAdminScope).mockResolvedValue(right(president));
+    vi.mocked(getAdminScope).mockResolvedValue(right(fullAdmin));
   });
 
-  it('presidente: repassa os filtros e vê todos os dojos', async () => {
+  it('admin: repassa os filtros e vê todos os dojos', async () => {
     vi.mocked(findUsers).mockResolvedValue({ data: [], total: 0 });
 
     const result = await listUsers({

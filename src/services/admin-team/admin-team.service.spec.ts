@@ -8,10 +8,10 @@ import { listDojos } from '@/infra/database/repository/dojos/dojos-db.service';
 import { findUserByEmail } from '@/infra/database/repository/user/user-db.service';
 import {
   getAdminScope,
-  requirePresident
+  requireAdminRole
 } from '@/services/admin-scope/admin-scope.service';
 import { right } from '@/shared/types/either';
-import { createAdminAsPresident, getAdminMe } from './admin-team.service';
+import { createAdminAsAdmin, getAdminMe } from './admin-team.service';
 
 vi.mock('@/shared/lib/db', () => ({ db: {} }));
 vi.mock('@/infra/database/repository/admins/admins-db.service');
@@ -40,8 +40,8 @@ const dojo = (id: string) => ({
 describe('AdminTeam Service', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(requirePresident).mockResolvedValue(
-      right({ adminId: 'p', role: 'president', email: 'p@x.com', dojoIds: [] })
+    vi.mocked(requireAdminRole).mockResolvedValue(
+      right({ adminId: 'p', role: 'admin', email: 'p@x.com', dojoIds: [] })
     );
   });
 
@@ -69,7 +69,7 @@ describe('AdminTeam Service', () => {
     vi.mocked(findUserByEmail).mockResolvedValue(null);
     vi.mocked(createAdmin).mockResolvedValue(admin);
 
-    const result = await createAdminAsPresident({
+    const result = await createAdminAsAdmin({
       adminId: 'p',
       email: '  Marcos@Example.com ',
       name: 'Marcos',
@@ -94,7 +94,7 @@ describe('AdminTeam Service', () => {
       updatedAt: ''
     });
 
-    const result = await createAdminAsPresident({
+    const result = await createAdminAsAdmin({
       adminId: 'p',
       email: 'marcos@example.com',
       name: 'Marcos',

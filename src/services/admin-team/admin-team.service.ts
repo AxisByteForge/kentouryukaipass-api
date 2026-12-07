@@ -8,11 +8,11 @@ import { listDojos } from '@/infra/database/repository/dojos/dojos-db.service';
 import { findUserByEmail } from '@/infra/database/repository/user/user-db.service';
 import {
   getAdminScope,
-  requirePresident
+  requireAdminRole
 } from '@/services/admin-scope/admin-scope.service';
 import { type Either, left, right } from '@/shared/types/either';
 import type { Failure } from '@/shared/types/failure.type';
-import { type AdminRole, isPresident } from '@/shared/utils/adminScope';
+import { type AdminRole, isAdminRole } from '@/shared/utils/adminScope';
 
 export interface AdminMe {
   id: string;
@@ -20,7 +20,7 @@ export interface AdminMe {
   lastName: string;
   email: string;
   role: AdminRole;
-  /** Dojos que este admin vê: todos (presidente) ou os dele (sensei) */
+  /** Dojos que este admin vê: todos (admin) ou os dele (sensei) */
   dojos: Array<{
     id: string;
     name: string;
@@ -40,7 +40,7 @@ export const getAdminMe = async (
     return left({ reason: 'Administrator not found', statusCode: 403 });
 
   const all = await listDojos();
-  const visible = isPresident(scope.value)
+  const visible = isAdminRole(scope.value)
     ? all
     : all.filter((dojo) => scope.value.dojoIds.includes(dojo.id));
 
@@ -67,11 +67,11 @@ export interface AdminListItem {
   role: AdminRole;
 }
 
-export const listAdminsAsPresident = async (
+export const listAdminsAsAdmin = async (
   adminId: string
 ): Promise<Either<Failure, { admins: AdminListItem[] }>> => {
-  const president = await requirePresident(adminId);
-  if (president.isLeft()) return left(president.value);
+  const allowed = await requireAdminRole(adminId);
+  if (allowed.isLeft()) return left(allowed.value);
   const admins = await listAdmins();
   return right({
     admins: admins.map(({ id, name, lastName, email, role }) => ({
@@ -89,15 +89,15 @@ export const listAdminsAsPresident = async (
  * O e-mail não pode ser de um praticante: o login de admin vem primeiro e
  * a pessoa perderia o acesso à própria carteirinha.
  */
-export const createAdminAsPresident = async (input: {
+export const createAdminAsAdmin = async (input: {
   adminId: string;
   email: string;
   name: string;
   lastName: string;
   role: AdminRole;
 }): Promise<Either<Failure, AdminListItem>> => {
-  const president = await requirePresident(input.adminId);
-  if (president.isLeft()) return left(president.value);
+  const allowed = await requireAdminRole(input.adminId);
+  if (allowed.isLeft()) return left(allowed.value);
 
   const email = input.email.trim().toLowerCase();
   if (await findAdminByEmail(email)) {

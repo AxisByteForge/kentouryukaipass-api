@@ -54,19 +54,19 @@ identifica sua carteirinha do ano.
 
 ### Dojos e permissões dos admins
 
-- O praticante escolhe o **dojo** numa lista cadastrada pelo presidente. A matriz é a
+- O praticante escolhe o **dojo** numa lista cadastrada pelo admin. A matriz é a
   **Puro Impacto** (São Paulo/SP).
-- **Presidente** (Shihan Jeovaldo): vê e decide todos os praticantes, cadastra dojos e admins,
+- **Admin** (Shihan Jeovaldo): vê e decide todos os praticantes, cadastra dojos e admins,
   define os senseis responsáveis de cada dojo (um dojo pode ter vários senseis, e um sensei
   pode cuidar de vários dojos) e é o único que cancela/reativa carteirinha.
 - **Sensei** (admin de dojo): vê e aprova/recusa só os alunos dos dojos em que é responsável.
-  Não decide **faixa preta** nem o próprio cadastro: esses ficam com o presidente.
-- Dojo sem sensei responsável: os alunos ficam com o presidente.
+  Não decide **faixa preta** nem o próprio cadastro: esses ficam com o admin.
+- Dojo sem sensei responsável: os alunos ficam com o admin.
 - Aluno que troca de dojo volta para análise, agora do sensei do dojo novo.
-- O presidente filtra por dojo, faixa, situação da carteirinha (válida, vencida, sem pagamento)
+- O admin filtra por dojo, faixa, situação da carteirinha (válida, vencida, sem pagamento)
   e vê quem aprovou cada cadastro.
 
-Todo usuário nasce `pending`. A decisão é de um **admin** (presidente ou sensei do dojo):
+Todo usuário nasce `pending`. A decisão é de um **admin** (admin ou sensei do dojo):
 
 - **Aprovar** exige perfil completo (nascimento, CPF, dojo, graduação, Sensei e foto) e o
   documento com CPF (RG/CNH), e só vale para cadastros `pending`. Ao aprovar, o documento é

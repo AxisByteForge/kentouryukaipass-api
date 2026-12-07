@@ -7,14 +7,14 @@ import {
   listDojos,
   updateDojo
 } from '@/infra/database/repository/dojos/dojos-db.service';
-import { requirePresident } from '@/services/admin-scope/admin-scope.service';
+import { requireAdminRole } from '@/services/admin-scope/admin-scope.service';
 import { left, right } from '@/shared/types/either';
 import type { Failure } from '@/shared/types/failure.type';
 import type { AdminScope } from '@/shared/utils/adminScope';
 import {
-  createDojoAsPresident,
+  createDojoAsAdmin,
   listPublicDojos,
-  updateDojoAsPresident
+  updateDojoAsAdmin
 } from './dojos.service';
 
 vi.mock('@/shared/lib/db', () => ({ db: {} }));
@@ -31,15 +31,15 @@ const dojo = {
   practitioners: 12
 };
 const denied = left<Failure, AdminScope>({
-  reason: 'Only the president can do this',
+  reason: 'Only an admin can do this',
   statusCode: 403
 });
 
 describe('Dojos Service', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(requirePresident).mockResolvedValue(
-      right({ adminId: 'p', role: 'president', email: 'p@x.com', dojoIds: [] })
+    vi.mocked(requireAdminRole).mockResolvedValue(
+      right({ adminId: 'p', role: 'admin', email: 'p@x.com', dojoIds: [] })
     );
   });
 
@@ -58,9 +58,9 @@ describe('Dojos Service', () => {
     }
   });
 
-  it('só o presidente cria dojo', async () => {
-    vi.mocked(requirePresident).mockResolvedValue(denied);
-    const result = await createDojoAsPresident({
+  it('só o admin cria dojo', async () => {
+    vi.mocked(requireAdminRole).mockResolvedValue(denied);
+    const result = await createDojoAsAdmin({
       adminId: 's',
       name: 'Novo',
       city: 'Taubaté/SP'
@@ -71,7 +71,7 @@ describe('Dojos Service', () => {
 
   it('não deixa dois dojos com o mesmo nome (409)', async () => {
     vi.mocked(findDojoByName).mockResolvedValue(dojo);
-    const result = await createDojoAsPresident({
+    const result = await createDojoAsAdmin({
       adminId: 'p',
       name: 'puro impacto',
       city: 'São Paulo/SP'
@@ -94,7 +94,7 @@ describe('Dojos Service', () => {
     vi.mocked(createDojo).mockResolvedValue('dojo-2');
     vi.mocked(findDojoById).mockResolvedValue({ ...dojo, id: 'dojo-2' });
 
-    const result = await createDojoAsPresident({
+    const result = await createDojoAsAdmin({
       adminId: 'p',
       name: 'Dojo Novo',
       city: 'Taubaté/SP',
@@ -109,7 +109,7 @@ describe('Dojos Service', () => {
   it('sensei inexistente é recusado (404)', async () => {
     vi.mocked(findDojoByName).mockResolvedValue(null);
     vi.mocked(findAdminById).mockResolvedValue(null);
-    const result = await createDojoAsPresident({
+    const result = await createDojoAsAdmin({
       adminId: 'p',
       name: 'Dojo Novo',
       city: 'Taubaté/SP',
@@ -120,9 +120,9 @@ describe('Dojos Service', () => {
     expect(createDojo).not.toHaveBeenCalled();
   });
 
-  it('lista vazia tira todos os senseis (o dojo fica com o presidente)', async () => {
+  it('lista vazia tira todos os senseis (o dojo fica com o admin)', async () => {
     vi.mocked(findDojoById).mockResolvedValue(dojo);
-    await updateDojoAsPresident({
+    await updateDojoAsAdmin({
       adminId: 'p',
       dojoId: 'dojo-1',
       senseiIds: []
@@ -135,7 +135,7 @@ describe('Dojos Service', () => {
 
   it('editar só o nome não mexe nos senseis', async () => {
     vi.mocked(findDojoById).mockResolvedValue(dojo);
-    await updateDojoAsPresident({
+    await updateDojoAsAdmin({
       adminId: 'p',
       dojoId: 'dojo-1',
       name: 'Puro Impacto Matriz'

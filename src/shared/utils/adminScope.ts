@@ -3,13 +3,13 @@ import { beltCategoryFromRank } from './karate-utils';
 
 /**
  * Permissões dos admins (coluna admins.role):
- * - president: vê e decide todos os praticantes, aprova faixa preta, cancela
+ * - admin: vê e decide todos os praticantes, aprova faixa preta, cancela
  *   carteirinha, cadastra dojos e admins.
  * - sensei: só vê e decide os praticantes dos dojos em que é responsável
  *   (tabela dojo_senseis), exceto faixa preta e o próprio cadastro.
- * Praticante sem dojo, ou de dojo sem responsável: só o presidente.
+ * Praticante sem dojo, ou de dojo sem responsável: só o admin.
  */
-export const ADMIN_ROLES = ['president', 'sensei'] as const;
+export const ADMIN_ROLES = ['admin', 'sensei'] as const;
 export type AdminRole = (typeof ADMIN_ROLES)[number];
 
 export interface AdminScope {
@@ -17,26 +17,26 @@ export interface AdminScope {
   role: AdminRole;
   email: string;
   cpf?: string;
-  /** Dojos em que o admin é responsável (vazio para o presidente) */
+  /** Dojos em que o admin é responsável (vazio para o admin) */
   dojoIds: string[];
 }
 
-export const isPresident = (scope: AdminScope): boolean =>
-  scope.role === 'president';
+export const isAdminRole = (scope: AdminScope): boolean =>
+  scope.role === 'admin';
 
-/** Filtro de dojo para as listas: undefined = todos (presidente). */
+/** Filtro de dojo para as listas: undefined = todos (admin). */
 export const visibleDojoIds = (scope: AdminScope): string[] | undefined =>
-  isPresident(scope) ? undefined : scope.dojoIds;
+  isAdminRole(scope) ? undefined : scope.dojoIds;
 
 /** O filtro de dojo escolhido na tela está dentro do que o admin pode ver? */
 export const canSeeDojoFilter = (scope: AdminScope, dojoId?: string): boolean =>
-  !dojoId || isPresident(scope) || scope.dojoIds.includes(dojoId);
+  !dojoId || isAdminRole(scope) || scope.dojoIds.includes(dojoId);
 
 export const canSeeUser = (
   scope: AdminScope,
   user: { dojoId?: string | null }
 ): boolean =>
-  isPresident(scope) ||
+  isAdminRole(scope) ||
   (Boolean(user.dojoId) && scope.dojoIds.includes(user.dojoId as string));
 
 export type ReviewDenial = 'not_your_dojo' | 'black_belt' | 'own_profile';
@@ -51,7 +51,7 @@ export const reviewDenial = (
     cpf?: string;
   }
 ): ReviewDenial | null => {
-  if (isPresident(scope)) return null;
+  if (isAdminRole(scope)) return null;
   if (!canSeeUser(scope, user)) return 'not_your_dojo';
   if (beltCategoryFromRank(user.rank) === 'black') return 'black_belt';
   const sameEmail =
@@ -65,6 +65,6 @@ export const reviewDenial = (
 
 export const REVIEW_DENIAL_MESSAGES: Record<ReviewDenial, string> = {
   not_your_dojo: 'This practitioner is not from a dojo you are responsible for',
-  black_belt: 'Only the president can review black belts',
-  own_profile: 'Your own profile must be reviewed by the president'
+  black_belt: 'Only an admin can review black belts',
+  own_profile: 'Your own profile must be reviewed by an admin'
 };

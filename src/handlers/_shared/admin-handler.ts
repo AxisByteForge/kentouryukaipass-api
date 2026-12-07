@@ -13,7 +13,7 @@ export const jsonResponse = (
 
 /**
  * Esqueleto dos handlers de admin: confere o token (precisa ser admin),
- * traduz Either e ZodError em resposta HTTP. A permissão fina (presidente,
+ * traduz Either e ZodError em resposta HTTP. A permissão fina (admin,
  * dojos do sensei) é decidida no service, lendo o banco.
  */
 export const adminHandler =

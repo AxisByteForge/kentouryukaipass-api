@@ -1,7 +1,7 @@
 import { findAdminScope } from '@/infra/database/repository/admins/admins-db.service';
 import { type Either, left, right } from '@/shared/types/either';
 import type { Failure } from '@/shared/types/failure.type';
-import { type AdminScope, isPresident } from '@/shared/utils/adminScope';
+import { type AdminScope, isAdminRole } from '@/shared/utils/adminScope';
 
 /** Permissão atual do admin do token (403 se o admin não existe mais). */
 export const getAdminScope = async (
@@ -13,15 +13,15 @@ export const getAdminScope = async (
   return right(scope);
 };
 
-/** Só o presidente (cancelar carteirinha, cadastrar dojos e admins). */
-export const requirePresident = async (
+/** Só o admin (cancelar carteirinha, cadastrar dojos e admins). */
+export const requireAdminRole = async (
   adminId: string
 ): Promise<Either<Failure, AdminScope>> => {
   const scope = await getAdminScope(adminId);
   if (scope.isLeft()) return scope;
-  if (!isPresident(scope.value)) {
+  if (!isAdminRole(scope.value)) {
     return left({
-      reason: 'Only the president can do this',
+      reason: 'Only an admin can do this',
       statusCode: 403
     });
   }
