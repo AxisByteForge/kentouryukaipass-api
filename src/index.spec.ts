@@ -241,8 +241,9 @@ describe('Lambda Handler', () => {
       const result = await handler(mockEvent, mockContext);
 
       expect(result.statusCode).toBe(500);
+      // Mensagem interna não vaza para o cliente
       expect(JSON.parse(result.body)).toEqual({
-        message: 'Database connection failed'
+        message: 'internal server error'
       });
       expect(logger).toHaveBeenCalledWith(
         mockEvent,

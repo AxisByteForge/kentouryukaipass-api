@@ -133,13 +133,17 @@ export const handler = async (
     };
   } catch (error) {
     // Only unexpected runtime errors reach here
-    // All business logic errors are handled as Either returns in handlers
+    // All business logic errors are handled as Either returns in handlers.
+    // A mensagem interna (ex.: SQL de "Failed query") não vai para o cliente;
+    // a causa do banco (código e texto do Postgres) vai só para o log.
+    const cause = (error as { cause?: { code?: string; message?: string } })
+      ?.cause;
+    if (cause) {
+      console.error('[handler] causa:', cause.code ?? '', cause.message ?? '');
+    }
     const response = {
       statusCode: 500,
-      body: JSON.stringify({
-        message:
-          error instanceof Error ? error.message : 'internal server error'
-      })
+      body: JSON.stringify({ message: 'internal server error' })
     };
     logger(event, response, error);
     return response;

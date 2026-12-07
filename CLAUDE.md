@@ -137,6 +137,10 @@ Guia completo com exemplo de handler novo: `docs/CONVENTIONS.md`.
   `documentVerifiedAt`; recusa com motivo `document` também apaga. `documentKey` nunca sai na resposta
   (`withoutDocumentKey` → `documentPending`). Trocar o CPF exige documento novo. Rede de segurança:
   limpeza diária de órfãos (+24h) e expiração de 90 dias no bucket. CPF passa por validação de dígitos.
+- **Conexão com o banco parada vira 500** ("Failed query"): o Neon encerra conexões ociosas e a Lambda
+  congelada não percebe. `getDb` descarta a conexão sem uso há mais de 1 min (`DB_IDLE_RESET_MS`);
+  não volte a criar o cliente uma vez só para sempre. Erro 500 responde só `internal server error`;
+  a causa do Postgres vai para o log (`[handler] causa:`).
 - O site que consome esta API fica em `../kentouryukaipass-web` (React + Vite).
 - **Produção:** site `https://pass.kentouryukai.com.br` (é o endereço impresso no QR Code — não mude),
   API `https://api.pass.kentouryukai.com.br` (mapeada na raiz, sem o stage no caminho; o endereço
