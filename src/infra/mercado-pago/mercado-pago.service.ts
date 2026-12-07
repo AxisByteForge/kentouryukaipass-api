@@ -85,6 +85,15 @@ export const createCheckoutPreference = async (
   };
 };
 
+// Pagamento que o Mercado Pago não encontra (ex.: id fictício 123456 do botão
+// "testar URL" do painel). O webhook responde 200 e ignora.
+export class PaymentNotFoundError extends Error {
+  constructor(paymentId: string) {
+    super(`Pagamento ${paymentId} não encontrado no Mercado Pago`);
+    this.name = 'PaymentNotFoundError';
+  }
+}
+
 export const getPayment = async (
   paymentId: string
 ): Promise<PaymentDetails> => {
@@ -99,6 +108,10 @@ export const getPayment = async (
       }
     }
   );
+
+  if (response.status === 404) {
+    throw new PaymentNotFoundError(paymentId);
+  }
 
   if (!response.ok) {
     const errorBody = await response.text();

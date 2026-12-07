@@ -1,5 +1,8 @@
 import { APIGatewayProxyEvent } from 'aws-lambda';
-import { getPayment } from '@/infra/mercado-pago/mercado-pago.service';
+import {
+  getPayment,
+  PaymentNotFoundError
+} from '@/infra/mercado-pago/mercado-pago.service';
 import { payCard } from '@/services/pay-card/pay-card.service';
 import { verifyMercadoPagoSignature } from '@/shared/utils/verifyMercadoPagoSignature';
 
@@ -57,13 +60,34 @@ async function mercadoPagoWebhook(event: APIGatewayProxyEvent) {
       };
     }
 
-    const payment = await getPayment(paymentId);
+    // Resposta não-2xx faz o Mercado Pago reenviar a notificação por dias.
+    // Pagamento inexistente (ex.: o id fictício do botão "testar URL" do
+    // painel) ou sem usuário nosso (outra venda na mesma conta) não vai
+    // mudar com reenvio: confirma com 200 e ignora.
+    let payment: Awaited<ReturnType<typeof getPayment>>;
+    try {
+      payment = await getPayment(paymentId);
+    } catch (error) {
+      if (error instanceof PaymentNotFoundError) {
+        console.warn('[webhook] pagamento não encontrado, ignorado', {
+          paymentId
+        });
+        return {
+          statusCode: 200,
+          body: JSON.stringify({ message: 'Payment not found; ignored.' })
+        };
+      }
+      throw error;
+    }
 
     if (!payment.userId) {
+      console.warn('[webhook] pagamento sem usuário do sistema, ignorado', {
+        paymentId
+      });
       return {
-        statusCode: 400,
+        statusCode: 200,
         body: JSON.stringify({
-          message: 'Payment without associated user.'
+          message: 'Payment without associated user; ignored.'
         })
       };
     }
