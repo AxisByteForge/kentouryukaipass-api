@@ -28,6 +28,18 @@ async function mercadoPagoWebhook(event: APIGatewayProxyEvent) {
   try {
     const body = event.body ? JSON.parse(event.body) : {};
 
+    // Formato antigo (IPN: { topic, resource } ou ?topic=&id=). Por causa do
+    // notification_url da preferência, o MP manda cada aviso nos dois
+    // formatos; o IPN não traz assinatura válida. Confirma com 200 sem
+    // processar nada — o aviso no formato novo (assinado) faz o trabalho.
+    const topic = body?.topic ?? event.queryStringParameters?.topic;
+    if (topic && !body?.type) {
+      return {
+        statusCode: 200,
+        body: JSON.stringify({ message: 'IPN notification ignored.' })
+      };
+    }
+
     // Assinatura do Mercado Pago: o data.id do manifesto é o da URL da
     // notificação (?data.id=...); body.data.id só como fallback.
     const signature = verifyMercadoPagoSignature({
