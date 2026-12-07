@@ -31,6 +31,8 @@ identifica sua carteirinha do ano.
 3. **Perfil** — completa data de nascimento, CPF, telefone, cidade, dojo, faixa e sensei.
    Neste momento o sistema gera o `cardId`.
 4. **Foto** — recebe uma URL pré-assinada e envia a foto direto para o S3.
+   **Documento** — envia também a foto de um documento com CPF (RG ou CNH), obrigatória para
+   todos, para o admin conferir nome e CPF. Fica em bucket privado e é apagada após a análise.
 5. **Espera aprovação** — um administrador revisa e aprova ou rejeita.
 6. **Pagamento** — já aprovado, gera o checkout do Mercado Pago e paga a anuidade.
 7. **Carteirinha ativa** — com pagamento aprovado, `paymentDetails.alreadyPaid` vira `true` e a
@@ -52,10 +54,13 @@ identifica sua carteirinha do ano.
 
 Todo usuário nasce `pending`. A decisão é só do **admin da federação**:
 
-- **Aprovar** exige perfil completo (nascimento, CPF, dojo, graduação, Sensei e foto) e só vale
-  para cadastros `pending`.
-- **Recusar** exige um motivo (`photo`, `data_mismatch`, `rank_mismatch`, `not_recognized`,
+- **Aprovar** exige perfil completo (nascimento, CPF, dojo, graduação, Sensei e foto) e o
+  documento com CPF (RG/CNH), e só vale para cadastros `pending`. Ao aprovar, o documento é
+  apagado e fica registrado só que foi conferido (`documentVerifiedAt`); depois disso só é
+  pedido de novo se o CPF mudar. O CPF precisa ter dígitos verificadores válidos.
+- **Recusar** exige um motivo (`photo`, `document`, `data_mismatch`, `rank_mismatch`, `not_recognized`,
   `other`) e, para `other`, uma observação. O praticante vê motivo e observação na tela.
+  Recusa por `document` apaga o documento e o praticante precisa enviar outro.
 - Fica registrado quem decidiu (`reviewedBy`) e quando (`reviewedAt`).
 - **Reenvio:** um recusado que salva o perfil volta para `pending` com `resubmittedAt`; o admin
   vê "Reenviado após recusa" com o motivo anterior.

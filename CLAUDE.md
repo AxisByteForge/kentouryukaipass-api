@@ -116,6 +116,15 @@ Guia completo com exemplo de handler novo: `docs/CONVENTIONS.md`.
   `users/` que nenhum usuário referencia, com +24h. Fotos usam chave única por upload **de propósito**
   (o upload vai ao S3 antes do "Salvar"; sobrescrever trocaria a foto de um aprovado sem revisão) —
   não mude para chave fixa. Se o banco não tiver nenhuma foto em uso, a etapa das fotos não apaga nada.
+- **Documento com CPF (RG/CNH)** é obrigatório para todos: sem ele o cadastro não vai para análise
+  (`create-profile` → 422) nem é aprovado (`approve-user` → 422). Upload por URL pré-assinada
+  (`POST /api/v1/users/profile/document`) para o bucket **privado** `DOCUMENT_BUCKET_NAME`
+  (criado no CDK; nunca use o bucket público das fotos). Chave `documents/<userId>/<uuid>.jpg`,
+  validada como do próprio usuário e conferida no S3 antes de gravar. O admin vê por link temporário
+  de 15 min (`documentUrl` na lista de pendentes). Ao aprovar, o arquivo é **apagado** e fica só
+  `documentVerifiedAt`; recusa com motivo `document` também apaga. `documentKey` nunca sai na resposta
+  (`withoutDocumentKey` → `documentPending`). Trocar o CPF exige documento novo. Rede de segurança:
+  limpeza diária de órfãos (+24h) e expiração de 90 dias no bucket. CPF passa por validação de dígitos.
 - O site que consome esta API fica em `../kentouryukaipass-web` (React + Vite).
 - **Produção:** site `https://pass.kentouryukai.com.br` (é o endereço impresso no QR Code — não mude),
   API `https://api.pass.kentouryukai.com.br` (mapeada na raiz, sem o stage no caminho; o endereço
@@ -127,7 +136,8 @@ Guia completo com exemplo de handler novo: `docs/CONVENTIONS.md`.
 
 `DATABASE_URL`, `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY` (ambas base64 de chaves RSA), `JWT_EXPIRATION`,
 `JWT_REFRESH_TOKEN_EXPIRATION`, `TOKEN_PREFIX`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`,
-`PROFILE_BUCKET_NAME`, `REGION`, `MERCADO_PAGO_ACCESS_TOKEN`, `MERCADO_PAGO_WEBHOOK_URL`, `MERCADO_PAGO_WEBHOOK_SECRET`,
+`PROFILE_BUCKET_NAME`, `DOCUMENT_BUCKET_NAME` (bucket privado dos documentos; em produção vem do
+próprio CDK), `REGION`, `MERCADO_PAGO_ACCESS_TOKEN`, `MERCADO_PAGO_WEBHOOK_URL`, `MERCADO_PAGO_WEBHOOK_SECRET`,
 `WEB_APP_URL` (retorno do checkout), `PRICE_COLORED`, `PRICE_COLORED_DISCOUNT`, `PRICE_BLACK`,
 `PRICE_BLACK_DISCOUNT` e `DISCOUNT_DEADLINE` (anuidade e prazo do desconto, `MM-DD`; vazias usam os
 padrões de `src/shared/lib/config/pricing.ts`). `WEB_ORIGIN` é lida só pelo CDK (origens do CORS).

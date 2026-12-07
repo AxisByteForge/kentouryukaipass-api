@@ -8,6 +8,7 @@ import type {
 } from './approve-user.service.interface';
 import { left, right } from '@/shared/types/either';
 import { isProfileComplete } from '@/shared/utils/review';
+import { deleteObject } from '@/infra/storage/s3.service';
 
 export const approveUser = async (
   input: ApproveUserServiceRequest
@@ -31,6 +32,18 @@ export const approveUser = async (
   }
 
   const reviewedAt = new Date().toISOString();
+  const documentBucket =
+    input.documentBucketName ?? process.env.DOCUMENT_BUCKET_NAME ?? '';
+
+  // Documento conferido não fica guardado: depois da decisão, apaga do
+  // bucket privado. Falha aqui não desfaz a decisão (a limpeza diária e a
+  // expiração do bucket garantem a remoção).
+  const discardDocument = async () => {
+    if (!user.documentKey || !documentBucket) return;
+    await deleteObject(user.documentKey, documentBucket).catch(() => {
+      console.warn('[approve-user] documento não apagado; fica para a limpeza');
+    });
+  };
 
   if (input.status === 'approved') {
     if (!isProfileComplete(user)) {
@@ -41,14 +54,26 @@ export const approveUser = async (
       });
     }
 
+    if (!user.documentKey && !user.documentVerifiedAt) {
+      return left({
+        reason: 'Identity document missing: cannot approve without RG/CNH',
+        statusCode: 422
+      });
+    }
+
     await updateUser(input.userId, {
       status: 'approved',
       reviewedBy: input.adminId,
       reviewedAt,
       rejectionCategory: null,
       rejectionNote: null,
-      resubmittedAt: null
+      resubmittedAt: null,
+      ...(user.documentKey && {
+        documentKey: null,
+        documentVerifiedAt: reviewedAt
+      })
     });
+    await discardDocument();
 
     return right({ message: 'User approved successfully' });
   }
@@ -72,8 +97,12 @@ export const approveUser = async (
     reviewedAt,
     rejectionCategory: input.rejectionCategory,
     rejectionNote: note,
-    resubmittedAt: null
+    resubmittedAt: null,
+    // Recusado pelo documento: o atual não serve, precisa mandar outro.
+    // Outros motivos: mantém para o reenvio não exigir novo upload.
+    ...(input.rejectionCategory === 'document' && { documentKey: null })
   });
+  if (input.rejectionCategory === 'document') await discardDocument();
 
   return right({ message: 'User rejected successfully' });
 };

@@ -2,6 +2,7 @@ import * as cdk from 'aws-cdk-lib';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as logs from 'aws-cdk-lib/aws-logs';
+import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as apigatewayv2 from 'aws-cdk-lib/aws-apigatewayv2';
 import * as events from 'aws-cdk-lib/aws-events';
 import * as targets from 'aws-cdk-lib/aws-events-targets';
@@ -67,6 +68,39 @@ export class KentouryukaipassApiStack extends cdk.Stack {
       removalPolicy: cdk.RemovalPolicy.DESTROY
     });
 
+    // Origens do site (CORS da API e do upload de documentos). WEB_ORIGIN
+    // aceita várias, separadas por vírgula.
+    const webOrigins = (process.env.WEB_ORIGIN || 'http://localhost:5173')
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean);
+
+    // Documentos com CPF (RG/CNH) enviados no cadastro: bucket PRIVADO
+    // (nada público; leitura só por link temporário que a API gera para o
+    // admin). O documento é apagado quando o admin decide; a expiração de
+    // 90 dias é rede de segurança. Ver src/shared/utils/identityDocument.ts
+    const documentBucket = new s3.Bucket(this, 'IdentityDocumentsBucket', {
+      bucketName: `${SERVICE_NAME}-documents-${this.account}`,
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+      versioned: false,
+      cors: [
+        {
+          allowedMethods: [s3.HttpMethods.PUT],
+          allowedOrigins: webOrigins,
+          allowedHeaders: ['*'],
+          maxAge: 3000
+        }
+      ],
+      lifecycleRules: [
+        { id: 'expira-documentos', expiration: cdk.Duration.days(90) }
+      ]
+    });
+    documentBucket.grantPut(lambdaRole);
+    documentBucket.grantRead(lambdaRole);
+    documentBucket.grantDelete(lambdaRole);
+
     // Segredos: lidos do Parameter Store em SECRETS_PATH (ver iac/secrets.ts).
     // Leitura só desse caminho; a chave KMS padrão aws/ssm já autoriza a
     // decriptação via SSM para quem pode ler o parâmetro.
@@ -95,6 +129,7 @@ export class KentouryukaipassApiStack extends cdk.Stack {
       RESEND_FROM_EMAIL: process.env.RESEND_FROM_EMAIL || '',
       // S3
       PROFILE_BUCKET_NAME: process.env.PROFILE_BUCKET_NAME || '',
+      DOCUMENT_BUCKET_NAME: documentBucket.bucketName,
       // Mercado Pago
       MERCADO_PAGO_WEBHOOK_URL: process.env.MERCADO_PAGO_WEBHOOK_URL || '',
       // Anuidade (R$) e prazo do desconto (MM-DD). Vazio = valor padrão do
@@ -152,12 +187,8 @@ export class KentouryukaipassApiStack extends cdk.Stack {
     // payloadFormatVersion 1.0 mantém o evento no mesmo formato que os
     // handlers já esperam (event.httpMethod, event.path) — zero mudança de código.
     // CORS para o site mobile-first (kentouryukaipass-web). WEB_ORIGIN aceita várias
-    // origens separadas por vírgula; o API Gateway responde o preflight
-    // OPTIONS sozinho e injeta os headers CORS nas respostas da Lambda.
-    const webOrigins = (process.env.WEB_ORIGIN || 'http://localhost:5173')
-      .split(',')
-      .map((origin) => origin.trim())
-      .filter(Boolean);
+    // origens separadas por vírgula (webOrigins, acima); o API Gateway responde
+    // o preflight OPTIONS sozinho e injeta os headers CORS nas respostas.
 
     // ID 'ProxyHttpApi' (não 'ProxyApi'): o CloudFormation não troca o tipo de
     // um recurso existente, então a HTTP API nasce com ID lógico novo e a REST

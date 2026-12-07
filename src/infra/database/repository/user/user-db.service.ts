@@ -21,6 +21,8 @@ const userDbData = (user: User): UserDbData => ({
   rank: user.rank || undefined,
   sensei: user.sensei || undefined,
   photoUrl: user.photoUrl || undefined,
+  documentKey: user.documentKey ?? undefined,
+  documentVerifiedAt: user.documentVerifiedAt?.toISOString() ?? undefined,
   cardId: user.cardId || undefined,
   reviewedBy: user.reviewedBy ?? undefined,
   reviewedAt: user.reviewedAt?.toISOString() ?? undefined,
@@ -128,6 +130,9 @@ export const updateUser = async (
   if (data.rank !== undefined) updateData.rank = data.rank;
   if (data.sensei !== undefined) updateData.sensei = data.sensei;
   if (data.photoUrl !== undefined) updateData.photoUrl = data.photoUrl;
+  if (data.documentKey !== undefined) updateData.documentKey = data.documentKey;
+  if (data.documentVerifiedAt !== undefined)
+    updateData.documentVerifiedAt = toDateOrNull(data.documentVerifiedAt);
   if (data.cardId !== undefined) updateData.cardId = data.cardId;
   if (data.reviewedBy !== undefined) updateData.reviewedBy = data.reviewedBy;
   if (data.reviewedAt !== undefined)
@@ -263,6 +268,15 @@ export const listPhotoUrls = async (): Promise<string[]> => {
     .from(users)
     .where(sql`${users.photoUrl} is not null`);
   return rows.map((row) => row.photoUrl as string);
+};
+
+/** Documentos aguardando conferência (para a limpeza do bucket privado). */
+export const listDocumentKeys = async (): Promise<string[]> => {
+  const rows = await db
+    .select({ documentKey: users.documentKey })
+    .from(users)
+    .where(sql`${users.documentKey} is not null`);
+  return rows.map((row) => row.documentKey as string);
 };
 
 /** Quantidade total de usuários (trava de segurança da limpeza de fotos). */

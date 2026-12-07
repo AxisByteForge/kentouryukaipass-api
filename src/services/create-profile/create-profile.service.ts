@@ -15,6 +15,8 @@ import {
 } from './create-profile.service.interface';
 import { left, right } from '@/shared/types/either';
 import { changedSensitiveFields } from '@/shared/utils/review';
+import { isOwnDocumentKey } from '@/shared/utils/identityDocument';
+import { deleteObject, objectExists } from '@/infra/storage/s3.service';
 
 export const createProfile = async (
   input: CreateProfileServiceRequest
@@ -37,6 +39,31 @@ export const createProfile = async (
       reason: 'CPF already registered to another account',
       statusCode: 409
     });
+  }
+
+  // Documento com CPF (RG/CNH): chave enviada precisa ser da pasta deste
+  // usuário e o upload precisa ter chegado ao bucket privado.
+  const documentBucket =
+    input.documentBucketName ?? process.env.DOCUMENT_BUCKET_NAME ?? '';
+  const incomingDocument = input.body.documentKey?.trim() || undefined;
+  const newDocument =
+    incomingDocument !== undefined && incomingDocument !== user.documentKey;
+  if (newDocument && incomingDocument) {
+    if (!isOwnDocumentKey(incomingDocument, user.id)) {
+      return left({ reason: 'Invalid identity document', statusCode: 400 });
+    }
+    if (!documentBucket) {
+      return left({
+        reason: 'Document storage not configured',
+        statusCode: 500
+      });
+    }
+    if (!(await objectExists(incomingDocument, documentBucket))) {
+      return left({
+        reason: 'Identity document upload not found',
+        statusCode: 400
+      });
+    }
   }
 
   const normalizedRank = normalizeRank(input.body.rank);
@@ -68,14 +95,33 @@ export const createProfile = async (
     ...input.body,
     rank: normalizedRank ?? input.body.rank
   });
+  // - documento novo também é revisado (aprovado → volta para análise)
   const resubmitted = user.status === 'rejected';
   const backToReview =
-    resubmitted || (user.status === 'approved' && changed.length > 0);
+    resubmitted ||
+    (user.status === 'approved' && (changed.length > 0 || newDocument));
   const status = backToReview ? 'pending' : user.status;
+
+  // Documento obrigatório para todo cadastro que vai (ou continua) em
+  // análise, exceto quando um documento já foi conferido e o CPF não mudou.
+  // CPF trocado exige documento novo (o anterior era de outro CPF).
+  const cpfChanged = changed.includes('cpf') && Boolean(user.cpf);
+  const needsDocument =
+    status === 'pending' && (!user.documentVerifiedAt || cpfChanged);
+  const hasDocument = cpfChanged
+    ? newDocument
+    : Boolean(newDocument || user.documentKey);
+  if (needsDocument && !hasDocument) {
+    return left({
+      reason: 'Identity document (RG or CNH with CPF) is required',
+      statusCode: 422
+    });
+  }
 
   await updateUser(input.id, {
     ...(backToReview && { status: 'pending' }),
     ...(resubmitted && { resubmittedAt: now }),
+    ...(newDocument && { documentKey: incomingDocument }),
     birthDate: input.body.birthDate,
     city: input.body.city,
     cpf,
@@ -87,6 +133,14 @@ export const createProfile = async (
     cardId,
     paymentDetails: updatedPaymentDetails
   });
+
+  // O documento substituído não serve mais: apaga já (a limpeza diária
+  // pegaria de qualquer forma).
+  if (newDocument && user.documentKey && documentBucket) {
+    await deleteObject(user.documentKey, documentBucket).catch(() => {
+      console.warn('[create-profile] documento antigo não apagado');
+    });
+  }
 
   return right({
     message: 'Created',

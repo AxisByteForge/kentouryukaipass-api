@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { deleteStaleAuthTokens } from '@/infra/database/repository/authTokens/auth-tokens-db.service';
 import {
   deleteAbandonedUsers,
+  listDocumentKeys,
   listPhotoUrls
 } from '@/infra/database/repository/user/user-db.service';
 import { deleteObjects, listObjects } from '@/infra/storage/s3.service';
@@ -32,6 +33,7 @@ describe('DailyCleanup Service', () => {
     vi.mocked(deleteStaleAuthTokens).mockResolvedValue(7);
     vi.mocked(deleteAbandonedUsers).mockResolvedValue(2);
     vi.mocked(listPhotoUrls).mockResolvedValue([url('users/a/atual.jpg')]);
+    vi.mocked(listDocumentKeys).mockResolvedValue([]);
     vi.mocked(listObjects).mockResolvedValue([]);
     vi.mocked(deleteObjects).mockImplementation(
       async (_b, keys) => keys.length
@@ -111,5 +113,44 @@ describe('photoKeyFromUrl', () => {
       photoKeyFromUrl('https://outro.s3.amazonaws.com/users/a.jpg', BUCKET)
     ).toBeNull();
     expect(photoKeyFromUrl('não é url', BUCKET)).toBeNull();
+  });
+
+  it('apaga documentos sem dono com +24h, mesmo sem nenhum pendente no banco', async () => {
+    vi.mocked(listDocumentKeys).mockResolvedValue([
+      'documents/u1/pendente.jpg'
+    ]);
+    vi.mocked(listObjects).mockImplementation(async (bucket) =>
+      bucket === 'docs'
+        ? [
+            { key: 'documents/u1/pendente.jpg', lastModified: hoursAgo(72) },
+            { key: 'documents/u2/conferido.jpg', lastModified: hoursAgo(48) },
+            { key: 'documents/u3/recem.jpg', lastModified: hoursAgo(2) }
+          ]
+        : []
+    );
+
+    const result = await dailyCleanup({
+      bucketName: BUCKET,
+      documentBucketName: 'docs',
+      now: NOW
+    });
+
+    expect(deleteObjects).toHaveBeenCalledWith('docs', [
+      'documents/u2/conferido.jpg'
+    ]);
+    if (result.isRight())
+      expect(result.value.orphanDocuments).toEqual({ deleted: 1 });
+
+    vi.mocked(listDocumentKeys).mockResolvedValue([]);
+    vi.mocked(deleteObjects).mockClear();
+    await dailyCleanup({
+      bucketName: BUCKET,
+      documentBucketName: 'docs',
+      now: NOW
+    });
+    expect(deleteObjects).toHaveBeenCalledWith('docs', [
+      'documents/u1/pendente.jpg',
+      'documents/u2/conferido.jpg'
+    ]);
   });
 });

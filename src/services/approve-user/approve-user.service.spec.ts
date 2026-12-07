@@ -4,11 +4,15 @@ import {
   findUserById,
   updateUser
 } from '@/infra/database/repository/user/user-db.service';
+import { deleteObject } from '@/infra/storage/s3.service';
 
 vi.mock('@/shared/lib/db', () => ({
   db: {}
 }));
 vi.mock('@/infra/database/repository/user/user-db.service');
+vi.mock('@/infra/storage/s3.service', () => ({
+  deleteObject: vi.fn().mockResolvedValue(undefined)
+}));
 
 const completeProfile = {
   birthDate: '1995-04-12',
@@ -26,6 +30,7 @@ const mockUser = {
   lastName: 'Doe',
   phone: '11999999999',
   status: 'pending',
+  documentKey: 'documents/user-123/doc.jpg',
   createdAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),
   ...completeProfile
@@ -57,7 +62,9 @@ describe('ApproveUser Service', () => {
         reviewedAt: expect.any(String),
         rejectionCategory: null,
         rejectionNote: null,
-        resubmittedAt: null
+        resubmittedAt: null,
+        documentKey: null,
+        documentVerifiedAt: expect.any(String)
       });
     });
 
@@ -185,6 +192,67 @@ describe('ApproveUser Service', () => {
       expect(result.isLeft()).toBe(true);
       if (result.isLeft()) expect(result.value.statusCode).toBe(409);
       expect(updateUser).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Identity document', () => {
+    const decide = (extra: object) =>
+      approveUser({
+        userId: 'user-123',
+        adminId: 'admin-1',
+        documentBucketName: 'docs',
+        ...extra
+      } as Parameters<typeof approveUser>[0]);
+
+    it('não aprova sem documento (422)', async () => {
+      vi.mocked(findUserById).mockResolvedValue({
+        ...mockUser,
+        documentKey: undefined
+      });
+      const result = await decide({ status: 'approved' });
+      expect(result.isLeft()).toBe(true);
+      if (result.isLeft()) expect(result.value.statusCode).toBe(422);
+      expect(updateUser).not.toHaveBeenCalled();
+    });
+
+    it('aprova quem já tinha documento conferido (sem documento novo)', async () => {
+      vi.mocked(findUserById).mockResolvedValue({
+        ...mockUser,
+        documentKey: undefined,
+        documentVerifiedAt: '2026-01-01T00:00:00.000Z'
+      });
+      const result = await decide({ status: 'approved' });
+      expect(result.isRight()).toBe(true);
+      expect(deleteObject).not.toHaveBeenCalled();
+    });
+
+    it('apaga o documento do bucket ao aprovar', async () => {
+      vi.mocked(findUserById).mockResolvedValue(mockUser);
+      await decide({ status: 'approved' });
+      expect(deleteObject).toHaveBeenCalledWith(
+        'documents/user-123/doc.jpg',
+        'docs'
+      );
+    });
+
+    it('recusa pelo documento: descarta para o praticante mandar outro', async () => {
+      vi.mocked(findUserById).mockResolvedValue(mockUser);
+      await decide({ status: 'rejected', rejectionCategory: 'document' });
+      expect(updateUser).toHaveBeenCalledWith(
+        'user-123',
+        expect.objectContaining({ documentKey: null })
+      );
+      expect(deleteObject).toHaveBeenCalled();
+    });
+
+    it('recusa por outro motivo: mantém o documento para o reenvio', async () => {
+      vi.mocked(findUserById).mockResolvedValue(mockUser);
+      await decide({ status: 'rejected', rejectionCategory: 'photo' });
+      expect(updateUser).toHaveBeenCalledWith(
+        'user-123',
+        expect.not.objectContaining({ documentKey: null })
+      );
+      expect(deleteObject).not.toHaveBeenCalled();
     });
   });
 });

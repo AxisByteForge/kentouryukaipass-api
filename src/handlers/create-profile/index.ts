@@ -4,16 +4,19 @@ import { RequestHeaders } from '@/shared/types/headers.type';
 import { createProfile as createProfileService } from '@/services/create-profile/create-profile.service';
 import { verifyToken } from '@/infra/jwt/jwt.service';
 import { mapZodErrorToFailure } from '@/shared/utils/map-error-to-failure';
+import { isValidCpf } from '@/shared/utils/cpf';
 
 const schema = z.object({
   birthDate: z.string(),
   city: z.string(),
-  cpf: z.string(),
+  cpf: z.string().refine(isValidCpf, { message: 'Invalid CPF' }),
   dojo: z.string(),
   rank: z.string(),
   sensei: z.string(),
   phone: z.string(),
-  photoUrl: z.string().optional()
+  photoUrl: z.string().optional(),
+  // Chave devolvida por POST /users/profile/document depois do upload
+  documentKey: z.string().max(500).optional()
 });
 
 export const createProfile = async (

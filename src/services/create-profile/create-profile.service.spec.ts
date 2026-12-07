@@ -11,6 +11,7 @@ import {
   generateCardId
 } from '@/shared/utils/karate-utils';
 import { normalizePhone } from '@/shared/utils/normalizePhone';
+import { deleteObject, objectExists } from '@/infra/storage/s3.service';
 
 vi.mock('@/shared/lib/db', () => ({
   db: {}
@@ -18,6 +19,10 @@ vi.mock('@/shared/lib/db', () => ({
 vi.mock('@/infra/database/repository/user/user-db.service');
 vi.mock('@/shared/utils/karate-utils');
 vi.mock('@/shared/utils/normalizePhone');
+vi.mock('@/infra/storage/s3.service', () => ({
+  objectExists: vi.fn().mockResolvedValue(true),
+  deleteObject: vi.fn().mockResolvedValue(undefined)
+}));
 
 const mockUser = {
   id: 'user-123',
@@ -27,6 +32,8 @@ const mockUser = {
   cpf: '12345678900',
   phone: '11999999999',
   status: 'approved',
+  // Documento já conferido: os testes antigos não tratam de documento
+  documentVerifiedAt: '2026-01-01T00:00:00.000Z',
   createdAt: new Date().toISOString(),
   updatedAt: new Date().toISOString()
 };
@@ -69,8 +76,9 @@ describe('CreateProfile Service', () => {
     });
 
     it('lets the owner save again with the same CPF and stores digits only', async () => {
-      vi.mocked(findUserById).mockResolvedValue(mockUser);
-      vi.mocked(findUsersByCpf).mockResolvedValue([mockUser]);
+      const owner = { ...mockUser, cpf: '12345678909' };
+      vi.mocked(findUserById).mockResolvedValue(owner);
+      vi.mocked(findUsersByCpf).mockResolvedValue([owner]);
       vi.mocked(updateUser).mockResolvedValue();
 
       const result = await createProfile({ id: 'user-123', body });
@@ -196,6 +204,7 @@ describe('CreateProfile Service', () => {
         cpf: '12345678900',
         phone: '11999999999',
         status: 'approved',
+        documentVerifiedAt: '2026-01-01T00:00:00.000Z',
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         paymentDetails: {
@@ -398,7 +407,6 @@ describe('CreateProfile Service', () => {
 
     it.each([
       ['dojo', { dojo: 'Outro Dojo' }],
-      ['cpf', { cpf: '98765432100' }],
       [
         'photo',
         { photoUrl: 'https://bucket/users/user-123/profile-photo-2.jpg' }
@@ -451,6 +459,126 @@ describe('CreateProfile Service', () => {
       const update = vi.mocked(updateUser).mock.calls[0][1];
       expect(update.status).toBeUndefined();
       expect(update).not.toHaveProperty('resubmittedAt');
+    });
+  });
+
+  describe('Identity document (RG/CNH)', () => {
+    const ID = '8357de91-5f58-45ba-927a-6d921644d00a';
+    const doc = (n: number) =>
+      `documents/${ID}/0000000${n}-0000-4000-8000-000000000000.jpg`;
+    const body = {
+      birthDate: '1990-01-01',
+      cpf: '12345678909',
+      dojo: 'Dojo',
+      rank: 'Amarela',
+      sensei: 'Sensei',
+      photoUrl: 'https://bucket/users/x/p.jpg',
+      city: 'São Paulo/SP',
+      phone: '11999999999'
+    };
+    const newUser = {
+      ...mockUser,
+      id: ID,
+      status: 'pending',
+      cpf: undefined,
+      documentVerifiedAt: undefined
+    };
+    const run = (user: object, extra: object = {}) => {
+      vi.mocked(findUserById).mockResolvedValue(user as never);
+      return createProfile({
+        id: ID,
+        body: { ...body, ...extra },
+        documentBucketName: 'docs'
+      });
+    };
+
+    beforeEach(() => {
+      vi.mocked(updateUser).mockResolvedValue();
+      vi.mocked(objectExists).mockResolvedValue(true);
+    });
+
+    it('exige documento no primeiro envio para análise (422)', async () => {
+      const result = await run(newUser);
+      expect(result.isLeft()).toBe(true);
+      if (result.isLeft()) expect(result.value.statusCode).toBe(422);
+      expect(updateUser).not.toHaveBeenCalled();
+    });
+
+    it('grava o documento enviado e confere que o upload existe', async () => {
+      const result = await run(newUser, { documentKey: doc(1) });
+      expect(result.isRight()).toBe(true);
+      expect(objectExists).toHaveBeenCalledWith(doc(1), 'docs');
+      expect(updateUser).toHaveBeenCalledWith(
+        ID,
+        expect.objectContaining({ documentKey: doc(1) })
+      );
+    });
+
+    it('aceita salvar de novo com o documento que já aguarda conferência', async () => {
+      const result = await run({
+        ...newUser,
+        cpf: body.cpf,
+        documentKey: doc(1)
+      });
+      expect(result.isRight()).toBe(true);
+      expect(objectExists).not.toHaveBeenCalled();
+    });
+
+    it('recusa chave de documento de outro usuário (400)', async () => {
+      const other =
+        'documents/efc77d4f-530d-458c-96eb-5d5ea92a72d0/00000001-0000-4000-8000-000000000000.jpg';
+      const result = await run(newUser, { documentKey: other });
+      expect(result.isLeft()).toBe(true);
+      if (result.isLeft()) expect(result.value.statusCode).toBe(400);
+      expect(objectExists).not.toHaveBeenCalled();
+    });
+
+    it('recusa documento que não chegou ao bucket (400)', async () => {
+      vi.mocked(objectExists).mockResolvedValue(false);
+      const result = await run(newUser, { documentKey: doc(1) });
+      expect(result.isLeft()).toBe(true);
+      if (result.isLeft()) expect(result.value.statusCode).toBe(400);
+    });
+
+    it('aprovado que troca o CPF precisa mandar documento novo', async () => {
+      const approved = {
+        ...newUser,
+        ...body,
+        cpf: '52998224725',
+        status: 'approved',
+        documentVerifiedAt: '2026-01-01T00:00:00.000Z'
+      };
+      const without = await run(approved);
+      expect(without.isLeft()).toBe(true);
+
+      const withDoc = await run(approved, { documentKey: doc(2) });
+      expect(withDoc.isRight()).toBe(true);
+      if (withDoc.isRight()) expect(withDoc.value.status).toBe('pending');
+    });
+
+    it('aprovado com documento conferido edita telefone sem documento', async () => {
+      const approved = {
+        ...newUser,
+        ...body,
+        status: 'approved',
+        documentVerifiedAt: '2026-01-01T00:00:00.000Z'
+      };
+      const result = await run(approved, { phone: '11988887777' });
+      expect(result.isRight()).toBe(true);
+      if (result.isRight()) expect(result.value.status).toBe('approved');
+    });
+
+    it('documento novo de um aprovado volta para análise e apaga o antigo', async () => {
+      const approved = {
+        ...newUser,
+        ...body,
+        status: 'approved',
+        documentKey: doc(1),
+        documentVerifiedAt: '2026-01-01T00:00:00.000Z'
+      };
+      const result = await run(approved, { documentKey: doc(3) });
+      if (result.isRight()) expect(result.value.status).toBe('pending');
+      expect(deleteObject).toHaveBeenCalledWith(doc(1), 'docs');
     });
   });
 });

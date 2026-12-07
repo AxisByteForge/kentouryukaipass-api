@@ -1,5 +1,8 @@
 import {
+  DeleteObjectCommand,
   DeleteObjectsCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
   ListObjectsV2Command,
   PutObjectCommand,
   S3Client
@@ -31,6 +34,60 @@ export const getPresignedUploadUrl = async (
   const photoUrl = `https://${bucketName}.s3.amazonaws.com/${key}`;
 
   return { photoUrl, uploadUrl };
+};
+
+/** URL de envio (PUT, image/jpeg) para um objeto privado: só devolve a URL. */
+export const getPresignedPutUrl = async (
+  key: string,
+  bucketName: string,
+  expiresIn = 900
+): Promise<string> =>
+  getSignedUrl(
+    s3Client,
+    new PutObjectCommand({
+      Bucket: bucketName,
+      Key: key,
+      ContentType: 'image/jpeg'
+    }),
+    { expiresIn }
+  );
+
+/** URL temporária de leitura de um objeto privado (ex.: documento p/ admin). */
+export const getPresignedGetUrl = async (
+  key: string,
+  bucketName: string,
+  expiresIn = 900
+): Promise<string> =>
+  getSignedUrl(
+    s3Client,
+    new GetObjectCommand({ Bucket: bucketName, Key: key }),
+    { expiresIn }
+  );
+
+export const objectExists = async (
+  key: string,
+  bucketName: string
+): Promise<boolean> => {
+  try {
+    await s3Client.send(
+      new HeadObjectCommand({ Bucket: bucketName, Key: key })
+    );
+    return true;
+  } catch (error) {
+    const status = (error as { $metadata?: { httpStatusCode?: number } })
+      .$metadata?.httpStatusCode;
+    if (status === 404 || (error as Error).name === 'NotFound') return false;
+    throw error;
+  }
+};
+
+export const deleteObject = async (
+  key: string,
+  bucketName: string
+): Promise<void> => {
+  await s3Client.send(
+    new DeleteObjectCommand({ Bucket: bucketName, Key: key })
+  );
 };
 
 export interface StoredObject {

@@ -1,11 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { listPendingUsers } from './list-pending-users.service';
 import { findUsersByStatus } from '@/infra/database/repository/user/user-db.service';
+import { getPresignedGetUrl } from '@/infra/storage/s3.service';
 
 vi.mock('@/shared/lib/db', () => ({
   db: {}
 }));
 vi.mock('@/infra/database/repository/user/user-db.service');
+vi.mock('@/infra/storage/s3.service', () => ({
+  getPresignedGetUrl: vi.fn()
+}));
 
 const mockPendingUsers = [
   {
@@ -88,6 +92,37 @@ describe('ListPendingUsers Service', () => {
     }
 
     expect(findUsersByStatus).toHaveBeenCalledWith('pending', 1, 1);
+  });
+
+  it('entrega link temporário do documento e nunca a chave interna', async () => {
+    vi.mocked(getPresignedGetUrl).mockResolvedValue('https://signed-get');
+    vi.mocked(findUsersByStatus).mockResolvedValue({
+      data: [
+        { ...mockPendingUsers[0], documentKey: 'documents/user-1/doc.jpg' },
+        mockPendingUsers[1]
+      ],
+      total: 2
+    });
+
+    const result = await listPendingUsers({
+      limit: 50,
+      offset: 0,
+      documentBucketName: 'docs'
+    });
+
+    expect(getPresignedGetUrl).toHaveBeenCalledWith(
+      'documents/user-1/doc.jpg',
+      'docs',
+      900
+    );
+    if (result.isRight()) {
+      const [withDoc, withoutDoc] = result.value.users;
+      expect(withDoc.documentUrl).toBe('https://signed-get');
+      expect(withDoc.documentPending).toBe(true);
+      expect(withDoc).not.toHaveProperty('documentKey');
+      expect(withoutDoc.documentUrl).toBeUndefined();
+      expect(withoutDoc.documentPending).toBe(false);
+    }
   });
 
   it('should return failure when repository throws an error', async () => {

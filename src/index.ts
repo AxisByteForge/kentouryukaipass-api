@@ -14,6 +14,7 @@ import { mercadoPagoWebhook } from './handlers/webhook';
 import { payCard } from './handlers/pay-card';
 
 import { sendPhoto } from './handlers/send-photo';
+import { sendDocument } from './handlers/send-document';
 
 import { signinUser } from './handlers/signin';
 import { refreshToken } from './handlers/refresh-token';
@@ -62,6 +63,7 @@ export const handler = async (
       '/api/v1/users/signin': signinUser,
       '/api/v1/users/profile': createProfile,
       '/api/v1/users/profile/photo': sendPhoto,
+      '/api/v1/users/profile/document': sendDocument,
       '/api/v1/users/auth': authenticate,
       '/api/v1/users/refresh-token': refreshToken,
       '/api/v1/users/pay-card': payCard,

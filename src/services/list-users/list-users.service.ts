@@ -1,6 +1,7 @@
 import { findUsers } from '@/infra/database/repository/user/user-db.service';
 import { right } from '@/shared/types/either';
 import { getCardValidity } from '@/shared/utils/getCardValidity';
+import { withoutDocumentKey } from '@/shared/utils/identityDocument';
 import type {
   ListUsersRequest,
   ListUsersResponse
@@ -13,7 +14,7 @@ export const listUsers = async (
 
   return right({
     users: data.map((user) => ({
-      ...user,
+      ...withoutDocumentKey(user),
       validity: getCardValidity(user)
     })),
     total,

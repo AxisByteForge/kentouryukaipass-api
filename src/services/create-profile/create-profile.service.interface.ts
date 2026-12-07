@@ -12,7 +12,11 @@ export interface CreateProfileServiceRequest {
     sensei: string;
     phone: string;
     photoUrl?: string;
+    /** Documento (RG/CNH) recém-enviado ao bucket privado */
+    documentKey?: string;
   };
+  /** Para testes; padrão: process.env.DOCUMENT_BUCKET_NAME */
+  documentBucketName?: string;
 }
 
 export interface CreateProfileOutput {

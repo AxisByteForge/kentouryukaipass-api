@@ -4,6 +4,7 @@ import { normalizeRank } from './karate-utils';
 // só a chave. "other" exige uma observação do admin.
 export const REJECTION_CATEGORIES = [
   'photo',
+  'document',
   'data_mismatch',
   'rank_mismatch',
   'not_recognized',

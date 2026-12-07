@@ -14,6 +14,10 @@ export interface UserDbData {
   rank?: string;
   sensei?: string;
   photoUrl?: string;
+  /** Chave do documento no bucket privado (só enquanto aguarda conferência) */
+  documentKey?: string | null;
+  /** Quando o admin aprovou o cadastro com o documento conferido */
+  documentVerifiedAt?: string | null;
   cardId?: string;
   // Review — null limpa o campo no updateUser
   reviewedBy?: string | null;

@@ -29,6 +29,8 @@ const SENSITIVE_KEYS = new Set([
   'accessToken',
   'refreshToken',
   'uploadUrl',
+  'documentUrl',
+  'documentKey',
   'email',
   'cpf',
   'phone',

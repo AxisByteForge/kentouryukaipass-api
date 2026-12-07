@@ -1,6 +1,7 @@
 import { findUserById } from '@/infra/database/repository/user/user-db.service';
 import { left, right } from '@/shared/types/either';
 import { getCardValidity } from '@/shared/utils/getCardValidity';
+import { withoutDocumentKey } from '@/shared/utils/identityDocument';
 import type {
   GetMeServiceRequest,
   GetMeUseCaseResponse
@@ -22,7 +23,7 @@ export const getMe = async (
   const { reviewedBy: _reviewedBy, ...profile } = user;
 
   return right({
-    ...profile,
+    ...withoutDocumentKey(profile),
     validity: getCardValidity(user)
   });
 };

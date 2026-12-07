@@ -11,6 +11,8 @@ export interface ApproveUserServiceRequest {
   rejectionCategory?: RejectionCategory;
   /** Obrigatório quando rejectionCategory = 'other' */
   rejectionNote?: string;
+  /** Para testes; padrão: process.env.DOCUMENT_BUCKET_NAME */
+  documentBucketName?: string;
 }
 
 export interface ApproveUserOutput {

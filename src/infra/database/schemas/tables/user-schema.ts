@@ -29,6 +29,14 @@ export const users = pgTable(
     sensei: varchar('sensei', { length: 255 }),
     photoUrl: varchar('photo_url', { length: 500 }),
 
+    // Documento com CPF (RG/CNH) para conferência do admin. Fica no bucket
+    // PRIVADO de documentos (DOCUMENT_BUCKET_NAME) só até a aprovação; aí é
+    // apagado e fica registrado quando foi conferido.
+    documentKey: varchar('document_key', { length: 500 }),
+    documentVerifiedAt: timestamp('document_verified_at', {
+      withTimezone: true
+    }),
+
     // Payment Data
     cardId: varchar('card_id', { length: 255 }),
     paymentDetails: jsonb('payment_details'),
