@@ -52,9 +52,10 @@ converte em `500`.
 | --- | --- |
 | 400 | Validação Zod, parâmetro obrigatório ausente |
 | 401 | Token ausente, inválido ou expirado; código de login incorreto |
-| 403 | Usuário `pending`/`rejected`; rota de admin sem `isAdmin` |
-| 404 | Usuário/admin inexistente; rota não mapeada |
-| 409 | E-mail já cadastrado |
+| 403 | Usuário `pending`/`rejected`; rota de admin sem `isAdmin`; sensei em ação só de admin, faixa preta ou próprio cadastro |
+| 404 | Usuário/admin inexistente; aluno fora do escopo do sensei (não revela que existe); rota não mapeada |
+| 409 | E-mail ou CPF já cadastrado; nome de dojo repetido; status não permite a ação |
+| 422 | Regra de negócio não satisfeita (perfil incompleto, sem documento, dojo fora da lista, admin vinculado a dojo) |
 | 429 | Rate limit de envio de código |
 | 408 | Timeout interno da Lambda |
 | 500 | Erro inesperado |
@@ -99,16 +100,24 @@ if (tokenResult.isLeft()) {
 const token = tokenResult.value;
 ```
 
-Rota de admin acrescenta:
+Rota de admin nova usa `adminHandler` (`src/handlers/_shared/admin-handler.ts`), que já faz token +
+`isAdmin` + desembrulho do `Either` + `ZodError`:
 
 ```ts
-if (!token.isAdmin) {
-  return {
-    statusCode: 403,
-    body: JSON.stringify({ message: 'Administrator required to ...' })
-  };
-}
+export const listAdminTeam = adminHandler(async (_event, adminId) =>
+  listAdminsAsAdmin(adminId)
+);
+
+// criação: schema Zod dentro do run e status de sucesso no 2º argumento
+export const createAdminMember = adminHandler(async (event, adminId) => {
+  const body = createSchema.parse(JSON.parse(event.body || '{}'));
+  return createAdminAsAdmin({ ...body, adminId });
+}, 201);
 ```
+
+O que o admin pode fazer é decidido **no service**, com `getAdminScope(adminId)` /
+`requireAdminRole` (`src/shared/utils/adminScope.ts`) — nunca pelo token, que não carrega papel.
+Ação só de admin responde `403 Only an admin can do this` para sensei.
 
 ## Receita: adicionar uma rota
 
@@ -174,15 +183,19 @@ está em `strict`.
 - Schema é a fonte de verdade: edite `src/infra/database/schemas/tables/`, depois
   `npm run db:generate` e commite a migration gerada em `drizzle/migrations/`.
 - **Nunca** edite uma migration já commitada.
+- Em produção a migration é aplicada à mão, com SQL idempotente e o OK do dono (o `db:migrate`
+  está quebrado — ver `CLAUDE.md`). Remoção de coluna em uso: duas fases (copiar → deploy → remover).
+- Exceção de 500 de banco: a mensagem nunca volta ao cliente; o roteador loga a causa.
 - Colunas em `snake_case` (configurado via `casing: 'snake_case'`), propriedades TS em `camelCase`.
 - Acesso ao banco só pelo repositório em `src/infra/database/repository/`; service não monta query.
 - O repositório converte para os tipos `*DbData`: datas como string ISO, ausência como `undefined`.
 
 ## Segurança
 
-- Segredo só por variável de ambiente, e toda variável nova precisa entrar também no
-  `environment` de `iac/stacks/kentouryukaipass-api-stack.ts`.
-- Dado sensível não vai para log — use `logger`, que redige `password` e afins.
+- Segredo novo vai em `iac/secrets.ts` (SSM); configuração não secreta nova vai no
+  `environment` de `iac/stacks/kentouryukaipass-api-stack.ts` e no `.env.example`.
+- Nenhum módulo lê segredo de `process.env` na importação (os segredos chegam depois, do SSM).
+- Dado sensível não vai para log — use `logger`, que redige e-mail, CPF, telefone, tokens e afins.
 - Qualquer campo sensível novo deve ser adicionado a `SENSITIVE_KEYS` em `src/shared/utils/logger.ts`.
 - Não devolva mensagem de erro de serviço externo direto ao cliente sem revisar o conteúdo.
 
@@ -200,3 +213,5 @@ chore: bump drizzle-orm to 0.45.1
 ```
 
 Um assunto por commit. Alteração de schema vai junto com a migration correspondente.
+Commits feitos com IA levam o trailer `Co-Authored-By: Claude <noreply@anthropic.com>`.
+Trabalho na branch `develop`; `main` não recebe commit direto.

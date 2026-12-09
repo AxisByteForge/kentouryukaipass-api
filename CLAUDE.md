@@ -1,29 +1,52 @@
 # CLAUDE.md
 
-Instruções para agentes de IA trabalhando neste repositório.
+Instruções para agentes de IA trabalhando neste repositório (`AGENTS.md` é um link para este arquivo).
 Documentação de apoio em `docs/`. **Este arquivo é a fonte de verdade sobre como o código funciona hoje.**
+Última revisão geral: 2026-12-08.
 
 ## O que é
 
-`kentouryukaipass-api` — API serverless do **Kentouryukai Pass**, carteirinha digital dos praticantes de karatê da Kentouryukai.
-Cobre cadastro, login por código de e-mail, perfil do praticante, aprovação por administradores
-e pagamento da anuidade via Mercado Pago.
+`kentouryukaipass-api` — API serverless do **Kentouryukai Pass**, carteirinha digital dos praticantes de
+karatê da Kentouryukai. Cobre cadastro, login por código de e-mail, perfil do praticante com documento
+(RG/CNH), aprovação por admins e senseis de cada dojo, pagamento da anuidade via Mercado Pago e validação
+pública da carteirinha por QR Code.
 
-Produto e regras de negócio: `docs/PRD.md`.
+- Produto e regras de negócio: `docs/PRD.md`.
+- O site que consome esta API: `../kentouryukaipass-web` (React + Vite; tem o próprio `CLAUDE.md`).
+- O app mobile antigo (`ifkpass-mobile`) **é responsabilidade do dono do projeto**; não mexa nele.
+
+## Como trabalhar neste projeto (combinado com o dono)
+
+- **Responda em português do Brasil.**
+- O nome do produto é **Kentouryukai Pass** (não "IFK Pass"). A frente da carteirinha mostra
+  "IFK - Kyokushin International Federation of Karate" e a logo IFK Brazil **de propósito** (filiação).
+- Trabalhe na branch **`develop`** (nos dois repositórios). **Nunca commite em `main`.**
+- Commits em Conventional Commits, com o trailer `Co-Authored-By: Claude <noreply@anthropic.com>`.
+- **Deploy (API ou site) e qualquer alteração no banco de produção só com o "pode" explícito do dono**,
+  a cada vez. Implemente, teste, commite e pergunte antes de publicar/aplicar.
+- Push só quando o dono pedir/autorizar.
+- **Nunca imprima segredo** (valores do SSM, `.env`, códigos de login de teste) em resposta, log ou commit.
+  Scripts que precisam de segredo leem direto do SSM/`.env` sem ecoar.
+- Não digite os códigos de login de teste no site de produção pelo navegador.
+- **Mercado Pago está em produção (dinheiro real).** Não gere pagamentos de teste em produção.
+- Não use fotos de pessoas reais em dados de teste.
+- Antes de concluir qualquer alteração: `npm run lint && npm test && npm run build:prod`.
 
 ## Stack real
 
 | Item | Tecnologia |
 | --- | --- |
 | Runtime | Node.js ≥ 24, TypeScript ESM, bundle CJS via `tsup` |
-| Compute | **Uma única** AWS Lambda (`kentouryukaipass-api`) atrás de API Gateway proxy |
-| Banco | **PostgreSQL** + Drizzle ORM (`postgres-js`) |
+| Compute | **Uma única** AWS Lambda (`kentouryukaipass-api`) atrás de API Gateway HTTP API (proxy) |
+| Banco | **PostgreSQL (Neon)** + Drizzle ORM (`postgres-js`) |
 | Auth | **JWT próprio RS256** (`jsonwebtoken`) — código de 6 dígitos por e-mail, sem senha |
-| E-mail | Resend |
-| Storage | S3 (URL pré-assinada para foto de perfil) |
+| E-mail | Resend (domínio `pass.kentouryukai.com.br`) |
+| Storage | S3: bucket público de fotos + bucket **privado** de documentos (URL pré-assinada) |
 | Pagamento | Mercado Pago Checkout Pro (REST via `fetch`) |
+| Segredos | SSM Parameter Store (`/kentouryukaipass/prod/*`) |
+| Agendamento | EventBridge (limpeza diária) |
 | IaC | AWS CDK em `iac/` |
-| Testes | Vitest |
+| Testes | Vitest (≈290 testes) |
 | Lint/Format | **Biome** |
 
 > ⚠️ **Não existe Cognito, DynamoDB, ESLint, Prettier ou Terraform neste projeto.**
@@ -33,158 +56,165 @@ Produto e regras de negócio: `docs/PRD.md`.
 
 ```bash
 npm test                  # suíte completa (Vitest)
-npm run test:watch        # modo watch
-npm run test:coverage     # cobertura
 npm run lint              # Biome format --write
+npm run build:prod        # build minificado + tsc --noEmit (único type-check completo)
 
-npm run build:dev         # build com sourcemap
-npm run build:prod        # build minificado + tsc --noEmit (type-check real)
-
-npm run db:generate       # gera migration a partir dos schemas Drizzle
-npm run db:migrate        # aplica migrations
+npm run db:generate       # gera migration a partir dos schemas Drizzle (ver "Migrations" abaixo)
 npm run db:studio         # Drizzle Studio
 
 npm run lambda:local .vscode/payloads/<arquivo>.json   # invoca a Lambda localmente
-npm run lambda:create-user                             # atalhos prontos por fluxo
 
 npm run cdk:diff          # diff da infra
-npm run cdk:deploy        # build:prod + deploy
-```
+npm run cdk:deploy        # build:prod + deploy (pede confirmação de IAM)
+npx cdk deploy --all --require-approval never          # deploy sem prompt (depois do build:prod)
 
-**Antes de concluir qualquer alteração:** `npm run lint && npm test && npm run build:prod`
-(`build:prod` roda `tsc --noEmit`; é o único passo que faz type-check completo).
+npm run secrets:push      # envia segredos do .env para o SSM (ou -- NOME)
+npm run secrets:reload    # força a Lambda a reler os segredos
+```
 
 ## Arquitetura em 30 segundos
 
 ```
-API Gateway (proxy) → src/index.ts (tabela de rotas)
+API Gateway (HTTP API, proxy) → src/index.ts (tabela de rotas)
   → src/handlers/<rota>/     HTTP: valida com Zod, verifica JWT, traduz Either → resposta HTTP
     → src/services/<caso>/   regra de negócio pura, retorna Either<Failure, T>
-      → src/infra/           Postgres/Drizzle, S3, Resend, Mercado Pago, JWT
+      → src/infra/           Postgres/Drizzle, S3, Resend, Mercado Pago, JWT, SSM
          src/shared/         Either, Failure, utils, config
 ```
 
-Regras de dependência:
-
-- `handlers` → `services` → `infra`. **Nunca o inverso.**
-- Handler não contém regra de negócio. Service não conhece `APIGatewayProxyEvent`.
-- Toda integração externa fica em `src/infra/`.
-
-Detalhes e diagrama: `docs/ARCHITECTURE.md`.
+- `handlers` → `services` → `infra`. **Nunca o inverso.** Handler não contém regra de negócio.
+- Handlers de admin novos usam `adminHandler` (`src/handlers/_shared/admin-handler.ts`): verifica token
+  de admin, traduz Either → HTTP e trata ZodError.
+- Detalhes e modelo de dados: `docs/ARCHITECTURE.md`. Contrato das rotas: `docs/API.md`.
 
 ## Convenções inegociáveis
 
-1. **Either em vez de throw.** Services retornam `Either<Failure, T>` (`left({ reason, statusCode })` /
-   `right(valor)`). Nunca lance exceção para erro de negócio — handlers só tratam `ZodError`.
-2. **Zod em todo input.** Schema declarado no handler, `schema.parse(JSON.parse(event.body || '{}'))`,
-   `ZodError` traduzido por `mapZodErrorToFailure`.
-3. **Rota nova = entrada em `src/index.ts`.** Esquecer isso dá 404 silencioso.
-4. **Imports com alias `@/`** (`@/services/...`), nunca `../../..`.
-5. **Teste junto do código:** `<nome>.service.spec.ts` ao lado do `.service.ts`.
-   Mocke `@/shared/lib/db` — `src/infra/**` e `src/handlers/**` estão fora da cobertura.
-6. **Formatação é do Biome**, não sua: aspas simples, sem trailing comma, 2 espaços, largura 80.
-7. **Nunca logue dado sensível.** Use `logger` de `@/shared/utils/logger` (já redige campos de senha).
-8. **Segredo só via env.** Nada hardcoded; `.env` é git-ignored e nunca deve ser commitado.
+1. **Either em vez de throw** para erro de negócio (`left({ reason, statusCode })` / `right(valor)`).
+2. **Zod em todo input**, no handler. `ZodError` → `mapZodErrorToFailure`.
+3. **Rota nova = entrada em `src/index.ts`.** Esquecer dá 404 silencioso.
+4. **Imports com `@/`**, nunca `../../..`.
+5. **Teste junto do código** (`<nome>.service.spec.ts`). Mocke `@/shared/lib/db`.
+6. **Formatação é do Biome**: aspas simples, sem trailing comma, 2 espaços, largura 80.
+7. **Nunca logue dado sensível.** `logger` redige `SENSITIVE_KEYS` (cpf, phone, email, tokens, códigos,
+   documentKey/documentUrl…). Campo sensível novo entra lá.
+8. **Segredo só via env/SSM.** `.env` é git-ignored e nunca deve ser commitado.
+9. **Erro 500 nunca devolve a mensagem interna** (responde `internal server error`); a causa do
+   Postgres vai para o log como `[handler] causa:`.
 
-Guia completo com exemplo de handler novo: `docs/CONVENTIONS.md`.
+Guia completo: `docs/CONVENTIONS.md`.
 
-## Armadilhas conhecidas deste repo
+## Regras de negócio que mais pegam
 
-- `src/services/signin/signin-service.ts` — único service com hífen no nome
-  (`signin-service.ts`, não `signin.service.ts`). O spec segue o mesmo padrão.
-- `index.ts` faz `Promise.race` com um timeout de `getRemainingTimeInMillis() - 2000`.
-  Resposta 408 vem daí, não do API Gateway.
-- A Lambda tem timeout de 900s no CDK, mas o API Gateway corta em 29s. O valor do CDK engana.
-- `findValidToken(code, owner)` exige o dono do código (`{ userId }` ou `{ adminId }`).
-  Nunca volte a buscar o código só pelo valor — isso permitia entrar na conta de outra pessoa.
-- O webhook do Mercado Pago valida o header `x-signature` (HMAC-SHA256 com
-  `MERCADO_PAGO_WEBHOOK_SECRET`, em `src/shared/utils/verifyMercadoPagoSignature.ts`).
-  Sem o secret configurado ele recusa tudo (`500`) — falha fechada, de propósito.
-- O HTTP API entrega headers em **minúsculas**: leia `headers.Authorization ?? headers.authorization`.
-- `cardId` é gerado uma única vez e está impresso no QR Code da carteirinha — não o regenere.
-- Validade da carteirinha só via `getCardValidity` (`src/shared/utils/getCardValidity.ts`).
-- Status: `pending | approved | rejected | revoked`. `revoked` = carteirinha cancelada pelo admin
-  (motivo em `rejectionNote`). Status novo precisa ser tratado em `getCardValidity`, `pay-card`
-  e na lista `USER_STATUSES`.
-- `create-profile` muda status: recusado → `pending` (reenvio); aprovado → `pending` só se mudou
-  dado impresso (`REVIEW_SENSITIVE_FIELDS` em `src/shared/utils/review.ts`).
-- `GET /api/v1/cards/validate` é **pública**: nunca adicione CPF, e-mail, telefone ou
-  nascimento à resposta (há spec garantindo isso).
-- **Limpeza diária** (EventBridge, 06:00 UTC) chama a mesma Lambda com `{ job: 'daily-cleanup' }`
-  (`src/handlers/daily-cleanup`, `src/services/daily-cleanup`). Apaga: códigos de login usados/vencidos
-  há +24h; contas abandonadas (30 dias em `pending`, sem CPF, foto, pagamento ou revisão); fotos em
-  `users/` que nenhum usuário referencia, com +24h. Fotos usam chave única por upload **de propósito**
-  (o upload vai ao S3 antes do "Salvar"; sobrescrever trocaria a foto de um aprovado sem revisão) —
-  não mude para chave fixa. Se o banco não tiver nenhuma foto em uso, a etapa das fotos não apaga nada.
-- **Permissões de admin** (`admins.role`, regra em `src/shared/utils/adminScope.ts`): `admin` vê e
-  decide tudo; `sensei` só vê e decide praticantes dos dojos em que é responsável
-  (tabela `dojo_senseis`: um dojo pode ter vários senseis e um sensei vários dojos; `senseiIds` na
-  edição substitui a lista inteira; só admins com papel `sensei` entram, admin → 422, porque já vê tudo). Faixa preta e o próprio cadastro do
-  sensei (mesmo e-mail ou CPF) só o admin decide. Cancelar/reativar carteirinha e cadastrar dojos e
-  admins: só admin. A permissão é lida do banco a cada requisição (`getAdminScope`), **não** do token.
-  Aluno de outro dojo responde 404 na aprovação (não vaza que existe). Praticante sem dojo ou de dojo sem
-  responsável: só o admin vê.
+- **Status:** `pending | approved | rejected | revoked`. Status novo precisa ser tratado em
+  `getCardValidity`, `pay-card` e `USER_STATUSES`. Validade só via `getCardValidity`.
+- **`cardId`** é gerado uma vez e está impresso no QR Code — nunca o regenere.
+- **`create-profile`**: recusado → `pending` (reenvio); aprovado → `pending` só se mudou dado impresso
+  (`REVIEW_SENSITIVE_FIELDS` em `src/shared/utils/review.ts`). Trocar de dojo também volta para análise.
+- **Documento com CPF (RG/CNH)** obrigatório para todos: sem ele o cadastro não vai para análise
+  (`create-profile` → 422) nem é aprovado (`approve-user` → 422). Upload por URL pré-assinada
+  (`POST /users/profile/document`) para o bucket **privado** `DOCUMENT_BUCKET_NAME` (nunca o das fotos).
+  Chave `documents/<userId>/<uuid>.jpg`, conferida no S3 antes de gravar. O admin vê por link de 15 min
+  (`documentUrl`). Ao aprovar, o arquivo é **apagado** e fica só `documentVerifiedAt`; recusa com motivo
+  `document` também apaga. `documentKey` nunca sai na resposta (`withoutDocumentKey` → `documentPending`).
+  Trocar o CPF exige documento novo. CPF passa por validação de dígitos e é único por conta.
+- **Permissões de admin** (`admins.role`, regra em `src/shared/utils/adminScope.ts`):
+  - `admin`: vê e decide tudo; único que cancela/reativa carteirinha e cadastra dojos e senseis.
+  - `sensei`: só vê e decide praticantes dos dojos em que é responsável (tabela `dojo_senseis`; um dojo
+    pode ter vários senseis e um sensei vários dojos). **Não decide faixa preta nem o próprio cadastro**
+    (mesmo e-mail ou CPF) — esses ficam com o admin.
+  - A permissão é lida do banco **a cada requisição** (`getAdminScope`), não do token: mudar dojo/papel
+    vale na hora.
+  - Aluno de outro dojo responde **404** na aprovação (não vaza que existe); faixa preta/próprio → 403.
+  - Praticante sem dojo, ou de dojo sem sensei: só o admin vê. Só admins com papel `sensei` podem ser
+    vinculados a um dojo (admin → 422, porque já vê tudo).
+  - O valor antigo `president` no banco ainda é lido como `admin` (`toRole` em `admins-db.service.ts`).
+  - Sensei é cadastrado com **CPF (validado) e telefone obrigatórios**; CPF não repete entre admins.
 - **Dojo é lista** (`dojos`): o praticante manda `dojoId` no perfil; `users.dojo` guarda o nome impresso
   (renomear o dojo atualiza os alunos). Ainda aceita `dojo` em texto se bater com um nome cadastrado
-  (apps antigos). Trocar de dojo devolve o cadastro para análise do sensei novo.
-- Handlers novos de admin usam `adminHandler` (`src/handlers/_shared/admin-handler.ts`): token de admin,
-  Either → HTTP e ZodError.
-- **Documento com CPF (RG/CNH)** é obrigatório para todos: sem ele o cadastro não vai para análise
-  (`create-profile` → 422) nem é aprovado (`approve-user` → 422). Upload por URL pré-assinada
-  (`POST /api/v1/users/profile/document`) para o bucket **privado** `DOCUMENT_BUCKET_NAME`
-  (criado no CDK; nunca use o bucket público das fotos). Chave `documents/<userId>/<uuid>.jpg`,
-  validada como do próprio usuário e conferida no S3 antes de gravar. O admin vê por link temporário
-  de 15 min (`documentUrl` na lista de pendentes). Ao aprovar, o arquivo é **apagado** e fica só
-  `documentVerifiedAt`; recusa com motivo `document` também apaga. `documentKey` nunca sai na resposta
-  (`withoutDocumentKey` → `documentPending`). Trocar o CPF exige documento novo. Rede de segurança:
-  limpeza diária de órfãos (+24h) e expiração de 90 dias no bucket. CPF passa por validação de dígitos.
-- **Conexão com o banco parada vira 500** ("Failed query"): o Neon encerra conexões ociosas e a Lambda
-  congelada não percebe. `getDb` descarta a conexão sem uso há mais de 1 min (`DB_IDLE_RESET_MS`);
-  não volte a criar o cliente uma vez só para sempre. Erro 500 responde só `internal server error`;
-  a causa do Postgres vai para o log (`[handler] causa:`).
-- O site que consome esta API fica em `../kentouryukaipass-web` (React + Vite).
-- **Produção:** site `https://pass.kentouryukai.com.br` (é o endereço impresso no QR Code — não mude),
-  API `https://api.pass.kentouryukai.com.br` (mapeada na raiz, sem o stage no caminho; o endereço
-  `*.execute-api…/kentouryukaipass-api` também funciona). Domínio registrado no registro.br, DNS na zona
-  Route 53 `kentouryukai.com.br` (`Z05944221UW8CNRHZNKRX`), onde também ficam os registros do Resend
-  (`pass.kentouryukai.com.br`). `kentouryukai.com.br` e `www` redirecionam (301) para o `pass.`.
+  (apps antigos). A matriz é a **Puro Impacto** (São Paulo/SP), cuidada pelo presidente Jeovaldo.
+- **`GET /cards/validate` é pública**: nunca adicione CPF, e-mail, telefone ou nascimento (há spec).
+- **Webhook do Mercado Pago** valida `x-signature` (HMAC-SHA256, `verifyMercadoPagoSignature.ts`); sem
+  secret recusa tudo (500, falha fechada). Aviso no formato antigo (IPN), pagamento inexistente ou sem
+  usuário nosso respondem **200** e são ignorados (não-2xx faz o MP reenviar por dias).
+- **Login:** `findValidToken(code, owner)` exige o dono do código — nunca busque só pelo valor.
+  Códigos de teste (TEMPORÁRIO, `src/shared/utils/testLogin.ts`): `TEST_LOGIN_CODE`/`TEST_ADMIN_LOGIN_CODE`
+  no SSM + `TEST_LOGIN_EMAILS`/`TEST_ADMIN_LOGIN_EMAILS` (hoje `*`) na Lambda. Desligar antes do lançamento.
+- **Limpeza diária** (EventBridge 06:00 UTC, `{ job: 'daily-cleanup' }`): códigos usados/vencidos +24h,
+  contas abandonadas (30 dias em `pending` sem CPF/foto/pagamento/revisão), fotos e documentos órfãos +24h.
+  Fotos usam chave nova por upload **de propósito** (`users/<id>/profile-photo-<ts>.jpg`) — não mude para
+  chave fixa. Se o banco não tiver nenhuma foto em uso, a etapa das fotos não apaga nada.
+
+## Armadilhas técnicas
+
+- `src/services/signin/signin-service.ts` — único service com hífen no nome. Não replique.
+- `index.ts` faz `Promise.race` com `getRemainingTimeInMillis() - 2000` (408). A Lambda tem timeout
+  de 900s no CDK, mas o API Gateway corta em 29s.
+- O HTTP API entrega headers em **minúsculas**: leia `headers.Authorization ?? headers.authorization`.
+- **`db` é criado no primeiro uso** (`src/shared/lib/db`): os segredos só existem depois de
+  `load-secrets`. Nada pode ler segredo de `process.env` na importação de módulo.
+- **Conexão ociosa com o Neon vira 500** ("Failed query"): o Neon encerra conexões paradas e a Lambda
+  congelada não percebe. `getDb` descarta a conexão sem uso há mais de 1 min (`DB_IDLE_RESET_MS`) e o
+  cliente usa `max: 1`. Não volte a criar o cliente uma vez só para sempre.
+- **Migrations:** a tabela de controle `drizzle.__drizzle_migrations` do banco de produção está **vazia**,
+  então `npm run db:migrate` tenta reaplicar a 0000 e falha (faz rollback, não estraga nada). Até isso
+  ser corrigido (ver `docs/TASKS.md`), as migrations novas são geradas com `npm run db:generate`,
+  commitadas, e aplicadas **manualmente** em produção com SQL idempotente (`IF NOT EXISTS`) via um script
+  Node que lê `DATABASE_URL` do `.env` — sempre com o OK do dono. Mudança que remove coluna usada pela
+  API no ar: aplique em duas fases (cria/copia → deploy da API → remove), como foi feito na 0008.
+- Valores de anuidade: `src/shared/lib/config/pricing.ts` (env `PRICE_*`, `DISCOUNT_DEADLINE`).
+
+## Produção
+
+- Site `https://pass.kentouryukai.com.br` (endereço impresso no QR Code — não mude).
+- API `https://api.pass.kentouryukai.com.br` (raiz, sem stage no caminho).
+- Conta AWS `972210179301`, região `us-east-1`. Stacks: `kentouryukaipass-api` (este repo) e
+  `kentouryukaipass-web` (site).
+- DNS: zona Route 53 `kentouryukai.com.br` (`Z05944221UW8CNRHZNKRX`), domínio no registro.br; registros
+  do Resend no mesmo lugar. `kentouryukai.com.br` e `www` redirecionam (301) para o `pass.`.
+- Buckets: fotos `kentouryukai-profile-photos` (público para leitura; CORS e policy configurados à mão,
+  fora do CDK); documentos `kentouryukaipass-api-documents-972210179301` (privado, criado no CDK,
+  SSE-S3, só HTTPS, expira em 90 dias).
+- Logs: CloudWatch `/aws/lambda/kentouryukaipass-api` (`aws logs tail … --since 30m`).
+- **Dados de teste em produção** (remover antes do lançamento, ver `docs/TASKS.md`): praticantes
+  fictícios com e-mail `@example.com` e documentos falsos, senseis de teste
+  `teste.sensei.marcos@example.com` / `teste.sensei.paula@example.com`, e dojos fictícios
+  (só a **Puro Impacto** é real).
 
 ## Variáveis de ambiente
 
-`DATABASE_URL`, `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY` (ambas base64 de chaves RSA), `JWT_EXPIRATION`,
+`DATABASE_URL`, `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY` (base64 de chaves RSA), `JWT_EXPIRATION`,
 `JWT_REFRESH_TOKEN_EXPIRATION`, `TOKEN_PREFIX`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`,
-`PROFILE_BUCKET_NAME`, `DOCUMENT_BUCKET_NAME` (bucket privado dos documentos; em produção vem do
-próprio CDK), `REGION`, `MERCADO_PAGO_ACCESS_TOKEN`, `MERCADO_PAGO_WEBHOOK_URL`, `MERCADO_PAGO_WEBHOOK_SECRET`,
-`WEB_APP_URL` (retorno do checkout), `PRICE_COLORED`, `PRICE_COLORED_DISCOUNT`, `PRICE_BLACK`,
-`PRICE_BLACK_DISCOUNT` e `DISCOUNT_DEADLINE` (anuidade e prazo do desconto, `MM-DD`; vazias usam os
-padrões de `src/shared/lib/config/pricing.ts`). `WEB_ORIGIN` é lida só pelo CDK (origens do CORS).
+`PROFILE_BUCKET_NAME`, `DOCUMENT_BUCKET_NAME` (em produção vem do próprio CDK), `REGION`,
+`MERCADO_PAGO_ACCESS_TOKEN`, `MERCADO_PAGO_WEBHOOK_URL`, `MERCADO_PAGO_WEBHOOK_SECRET`, `WEB_APP_URL`,
+`PRICE_COLORED`, `PRICE_COLORED_DISCOUNT`, `PRICE_BLACK`, `PRICE_BLACK_DISCOUNT`, `DISCOUNT_DEADLINE`,
+`TEST_LOGIN_CODE`, `TEST_ADMIN_LOGIN_CODE`, `TEST_LOGIN_EMAILS`, `TEST_ADMIN_LOGIN_EMAILS`.
+`WEB_ORIGIN` é lida só pelo CDK (origens do CORS).
 
-**Segredos em produção ficam no SSM Parameter Store**, não nas variáveis da Lambda:
-`DATABASE_URL`, `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `RESEND_API_KEY`, `MERCADO_PAGO_ACCESS_TOKEN`,
-`MERCADO_PAGO_WEBHOOK_SECRET`, `TEST_LOGIN_CODE`, `TEST_ADMIN_LOGIN_CODE` — lista em `iac/secrets.ts`,
-caminho `/kentouryukaipass/prod/<NOME>` (SecureString, grátis). A Lambda recebe só `SECRETS_PATH` e
-`src/infra/secrets/load-secrets.ts` copia tudo para `process.env` na primeira requisição de cada
-instância (antes de qualquer handler). Por isso **`db` é criado no primeiro uso** (`src/shared/lib/db`):
-nada pode ler segredo de `process.env` na importação do módulo. Localmente (sem `SECRETS_PATH`) vale o `.env`.
+**Segredos em produção ficam no SSM Parameter Store** (lista em `iac/secrets.ts`, caminho
+`/kentouryukaipass/prod/<NOME>`, SecureString): `DATABASE_URL`, `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`,
+`RESEND_API_KEY`, `MERCADO_PAGO_ACCESS_TOKEN`, `MERCADO_PAGO_WEBHOOK_SECRET`, `TEST_LOGIN_CODE`,
+`TEST_ADMIN_LOGIN_CODE`. A Lambda recebe só `SECRETS_PATH`; `src/infra/secrets/load-secrets.ts` copia
+tudo para `process.env` na primeira requisição de cada instância. Localmente vale o `.env`.
 
-- Cadastrar/atualizar a partir do `.env`: `npm run secrets:push` (ou `-- NOME` para um só).
-- Mudou um segredo (console ou script)? A Lambda só relê ao reiniciar: `npm run secrets:reload`.
-- Desligar os códigos de login de teste: apague os dois parâmetros `TEST_*_CODE` e rode `secrets:reload`.
-- Segredo novo: adicione em `iac/secrets.ts` (nunca no `environment` do stack).
+- Mudou um segredo? A Lambda só relê ao reiniciar: `npm run secrets:reload`.
+- Desligar os códigos de teste: apague os dois `TEST_*_CODE` do SSM e rode `secrets:reload`.
+- Segredo novo: `iac/secrets.ts`. Configuração não secreta nova: `environment` em
+  `iac/stacks/kentouryukaipass-api-stack.ts` (senão existe local e some em produção) e `.env.example`.
 
-A configuração não secreta é repassada à Lambda em `iac/stacks/kentouryukaipass-api-stack.ts`.
-**Variável nova precisa ser adicionada lá também**, senão existe local e some em produção.
+## Ambiente de desenvolvimento
 
-## Git
-
-- Branch de trabalho: `develop`. PRs de `develop` → `main`.
-- Commits em **Conventional Commits** (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`).
-- Não commite em `main` diretamente.
+- O projeto roda em **WSL (Ubuntu)**: `~/workspaces/me/kentouryukai-pass/{kentouryukaipass-api,kentouryukaipass-web}`.
+  Na raiz da pasta ficam arquivos de referência fora dos repositórios (`PLAN.md`, layouts HTML da
+  carteirinha, `assinatura.jpeg`, logos em PNG).
+- Node 24 via nvm. Em shells não interativos, exporte o PATH do nvm antes de `npm`/`npx`.
+- Credenciais AWS configuradas no WSL (`aws` CLI) para deploy, SSM e logs.
+- O `.env` não vai no Git: em outro computador, copie-o de forma segura ou recrie a partir de
+  `.env.example` + valores do SSM.
 
 ## Ao trabalhar aqui
 
-- Leia o código antes de documentar ou afirmar comportamento. Este repo já teve documentação
-  descrevendo uma arquitetura que não existia mais.
-- Mudança de schema Drizzle exige `npm run db:generate` e commit da migration em `drizzle/migrations`.
+- Leia o código antes de documentar ou afirmar comportamento.
+- Mudança de schema Drizzle: `npm run db:generate`, commit da migration e aplicação manual (ver acima).
 - Não introduza dependência nova sem necessidade clara — o bundle inteiro vai para a Lambda.
-- Ao mudar regra de negócio (valores, prazo de desconto, faixas), atualize `docs/PRD.md` no mesmo PR.
+- Mudou regra de negócio: atualize `docs/PRD.md`; mudou rota: `docs/API.md`; tudo no mesmo commit.
+- Pendências e dívidas: `docs/TASKS.md`. Histórico: `CHANGELOG.md`. Decisões: `docs/DECISIONS.md`.

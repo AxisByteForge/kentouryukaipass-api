@@ -8,7 +8,45 @@ partir do histórico do Git; as datas são as dos commits correspondentes.
 
 ## [Não publicado]
 
-### Adicionado
+### 2026-12-07 — Dojos, senseis e documento
+
+- **Dojos cadastrados** (`dojos`) e escolha por `dojoId` no perfil; `GET /api/v1/dojos` público.
+  Matriz: Puro Impacto (São Paulo/SP).
+- **Papéis admin e sensei** (`admins.role`): sensei vê e decide só os alunos dos dojos dele;
+  faixa preta e o próprio cadastro ficam com o admin; só o admin cancela carteirinha. Permissão
+  lida do banco a cada requisição. Rotas `GET /admins/me`, `GET|POST /admins/dojos`,
+  `POST /admins/dojos/update`, `GET|POST /admins/team`, `POST /admins/team/update`.
+- **Vários senseis por dojo** (tabela `dojo_senseis`, migration `0008_dojo_senseis`, que substituiu
+  `dojos.responsible_admin_id`). Só senseis podem ser vinculados (admin → 422).
+- Papel `president` renomeado para `admin` (o valor antigo no banco é lido como admin).
+- Sensei com **CPF** (validado, único) e **telefone** obrigatórios no cadastro.
+- Filtros: `dojoId` e `rank` em `/admins/users/pending`; `dojoId`, `rank`, `card` e `reviewedBy`
+  em `/admins/users`; `reviewBlockedBy` e `reviewedByName` nas respostas.
+- **Documento com CPF (RG/CNH) obrigatório**: `POST /users/profile/document`, bucket privado,
+  link de 15 min para o admin, apagado ao aprovar (`documentVerifiedAt`).
+- Webhook responde 200 (ignora) para aviso IPN, pagamento inexistente e pagamento sem usuário.
+- **Corrigido:** 500 "Failed query" depois de a Lambda ficar parada — conexão ociosa com o Neon é
+  descartada após 1 min (`max: 1`). O 500 não devolve mais a mensagem interna do banco.
+
+### 2026-12-04 — Produção
+
+- Segredos no **SSM Parameter Store** (`/kentouryukaipass/prod/*`), carregados na primeira
+  requisição; `npm run secrets:push` / `secrets:reload`. Role IAM reduzida ao mínimo.
+- Domínios `pass.kentouryukai.com.br` (site) e `api.pass.kentouryukai.com.br` (API); e-mail do
+  código com a marca, enviado pelo domínio próprio.
+- Projeto renomeado para **Kentouryukai Pass** (stack `kentouryukaipass-api`).
+- Valores da anuidade e prazo de desconto por variável de ambiente (`PRICE_*`, `DISCOUNT_DEADLINE`).
+- Ordem das faixas do Kyokushin (Branca → Preta, sem Vermelha).
+- Limpeza diária (EventBridge): códigos vencidos, contas abandonadas, fotos e documentos órfãos.
+- Códigos de login fixos para a fase de testes (`TEST_*_LOGIN_*`, temporário).
+- Recusa com motivo, reenvio, cancelamento/reativação de carteirinha, registro de quem decidiu.
+- Logger redige e-mail, CPF, telefone, nascimento, tokens e chaves de documento.
+- Um CPF por conta, com validação dos dígitos.
+- Webhook do Mercado Pago valida `x-signature`.
+
+### 2026-12-03
+
+#### Adicionado
 
 - Documentação para desenvolvimento assistido por IA: `CLAUDE.md` (e `AGENTS.md` apontando para
   ele), `docs/ARCHITECTURE.md`, `docs/CONVENTIONS.md`, `docs/PRD.md`, `docs/API.md`,
@@ -26,7 +64,7 @@ partir do histórico do Git; as datas são as dos commits correspondentes.
 - `back_urls` no checkout do Mercado Pago, apontando para `${WEB_APP_URL}/pagamento/retorno`.
 - Índice único `users_card_id_idx` (migration `0004_card_id_unique_index`).
 
-### Alterado
+#### Alterado
 
 - `README.md` reescrito: descrevia Cognito, DynamoDB, Terraform, autenticação por senha e rotas
   `/user/*` que não existem mais. Agora reflete Postgres + Drizzle, JWT próprio, login por código
@@ -36,7 +74,7 @@ partir do histórico do Git; as datas são as dos commits correspondentes.
   base, zero mudança nos handlers (`payloadFormatVersion: VERSION_1_0`), custo de $1,00 em vez de
   $3,50 por milhão de requisições. Ver ADR-009 em `docs/DECISIONS.md`.
 
-### Corrigido
+#### Corrigido
 
 - `src/shared/utils/isDiscountAvailabre.ts` renomeado para `isDiscountAvailable.ts`
   (corrigido o erro de digitação no nome do arquivo). Imports e specs atualizados junto.

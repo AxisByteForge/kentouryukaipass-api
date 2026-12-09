@@ -20,8 +20,12 @@ aprovação por administradores e pagamento da anuidade.
 ## Como funciona
 
 O praticante se cadastra, faz login com um código de 6 dígitos recebido por e-mail, completa o
-perfil (faixa, dojo, sensei, foto) e aguarda a aprovação de um administrador. Aprovado, paga a
-anuidade pelo Mercado Pago e passa a ter a carteirinha ativa — identificada por um `cardId` do ano.
+perfil (faixa, dojo, sensei, foto e documento com CPF) e aguarda a aprovação — do sensei do dojo
+dele ou de um admin. Aprovado, paga a anuidade pelo Mercado Pago e passa a ter a carteirinha
+ativa por 12 meses, validável por qualquer pessoa pelo QR Code.
+
+- Site: <https://pass.kentouryukai.com.br> (repositório `kentouryukaipass-web`)
+- API: <https://api.pass.kentouryukai.com.br>
 
 Regras completas de produto em [`docs/PRD.md`](docs/PRD.md).
 
@@ -31,10 +35,12 @@ Regras completas de produto em [`docs/PRD.md`](docs/PRD.md).
 | --- | --- |
 | Runtime | Node.js ≥ 24 · TypeScript · bundle via `tsup` |
 | Compute | Uma AWS Lambda atrás de API Gateway (proxy) |
-| Banco | PostgreSQL + Drizzle ORM |
+| Banco | PostgreSQL (Neon) + Drizzle ORM |
 | Autenticação | JWT RS256 próprio, login por código de e-mail (sem senha) |
+| Permissões | Papéis `admin` e `sensei` (escopo por dojo), lidos do banco |
 | E-mail | Resend |
-| Arquivos | Amazon S3 (upload por URL pré-assinada) |
+| Arquivos | Amazon S3 (fotos públicas; documentos em bucket privado) |
+| Segredos | SSM Parameter Store |
 | Pagamento | Mercado Pago Checkout Pro |
 | Infraestrutura | AWS CDK (`iac/`) |
 | Testes | Vitest |
@@ -51,9 +57,11 @@ npm install
 
 cp .env.example .env        # preencha os valores (o arquivo explica cada um)
 docker compose up -d        # Postgres local
-npm run db:migrate          # aplica as migrations
+npm run db:migrate          # aplica as migrations (banco local)
 npm test                    # confere que está tudo de pé
 ```
+
+Os segredos de produção estão no SSM (`/kentouryukaipass/prod/*`); o `.env` local não vai para o Git.
 
 Para invocar a Lambda localmente, com os payloads de exemplo em `.vscode/payloads/`:
 
@@ -91,9 +99,18 @@ negócio; service não conhece `APIGatewayProxyEvent`.
 | GET | `/api/v1/users/me` | usuário |
 | POST | `/api/v1/users/profile` | usuário |
 | POST | `/api/v1/users/profile/photo` | usuário |
+| POST | `/api/v1/users/profile/document` | usuário |
 | POST | `/api/v1/users/pay-card` | usuário |
-| GET | `/api/v1/admins/users/pending` | admin |
-| POST | `/api/v1/admins/approve` | admin |
+| GET | `/api/v1/dojos` | pública |
+| GET | `/api/v1/admins/me` | admin/sensei |
+| GET | `/api/v1/admins/users/pending` | admin/sensei |
+| GET | `/api/v1/admins/users` | admin/sensei |
+| POST | `/api/v1/admins/approve` | admin/sensei |
+| POST | `/api/v1/admins/users/card-status` | admin |
+| GET, POST | `/api/v1/admins/dojos` | admin |
+| POST | `/api/v1/admins/dojos/update` | admin |
+| GET, POST | `/api/v1/admins/team` | admin |
+| POST | `/api/v1/admins/team/update` | admin |
 | POST | `/api/v1/mercado-pago/webhook` | Mercado Pago |
 | GET | `/api/v1/mercado-pago/return` | pública (retorno do checkout) |
 | GET | `/api/v1/cards/validate` | pública (QR Code) |
@@ -109,13 +126,15 @@ Contrato detalhado — request, response e status — em [`docs/API.md`](docs/AP
 | `npm run lint` | Formata e corrige com Biome |
 | `npm run build:prod` | Build de produção + `tsc --noEmit` (type-check completo) |
 | `npm run db:generate` | Gera migration a partir dos schemas |
-| `npm run db:migrate` | Aplica as migrations |
+| `npm run db:migrate` | Aplica as migrations (só banco local; em produção ver `CLAUDE.md`) |
 | `npm run db:studio` | Abre o Drizzle Studio |
 | `npm run lambda:local <payload>` | Invoca a Lambda localmente |
 | `npm run cdk:diff` | Mostra o que mudaria na infraestrutura |
 | `npm run cdk:deploy` | Build de produção e deploy do stack |
+| `npm run secrets:push` | Envia os segredos do `.env` para o SSM |
+| `npm run secrets:reload` | Faz a Lambda reler os segredos |
 
-Antes de abrir um PR: `npm run lint && npm test && npm run build:prod`.
+Antes de commitar: `npm run lint && npm test && npm run build:prod`.
 
 ## Deploy
 
@@ -124,8 +143,9 @@ npm run cdk:diff      # confira a mudança
 npm run cdk:deploy    # build:prod + deploy
 ```
 
-Credenciais AWS configuradas e `.env` preenchido são pré-requisito — as variáveis são repassadas
-à Lambda por `iac/stacks/kentouryukaipass-api-stack.ts`. Não há pipeline automatizado ainda.
+Credenciais AWS configuradas e `.env` preenchido são pré-requisito: a configuração não secreta
+vai para a Lambda por `iac/stacks/kentouryukaipass-api-stack.ts`; os segredos ficam no SSM.
+Não há pipeline automatizado nem ambiente de homologação — o stack é produção.
 
 ## Documentação
 
@@ -144,7 +164,7 @@ Credenciais AWS configuradas e `.env` preenchido são pré-requisito — as vari
 
 ## Contribuindo
 
-Branch de trabalho é `develop`; PRs vão de `develop` para `main`. Commits em
+Branch de trabalho é `develop`; `main` só recebe merge de `develop`. Commits em
 [Conventional Commits](https://www.conventionalcommits.org/). Detalhes em
 [`CONTRIBUTING.md`](CONTRIBUTING.md).
 

@@ -49,9 +49,8 @@ Tudo isso é desconfortável em DynamoDB sem GSIs e contadores artificiais.
 **Decisão.** PostgreSQL com Drizzle ORM e `postgres-js`.
 
 **Consequência.** Queries diretas, migrations versionadas e tipos inferidos do schema.
-O custo é gerenciar conexão a partir de uma Lambda sem pooler, e a Lambda precisa de rota de rede
-até o banco. Resquícios do modelo antigo sobrevivem na policy IAM (`dynamodb:*`) e na documentação
-antiga — ver `docs/TASKS.md`.
+O custo é gerenciar conexão a partir de uma Lambda sem pooler (ver ADR-014), e a Lambda precisa
+de rota de rede até o banco. Em produção o banco é o Neon (Postgres serverless).
 
 ---
 
@@ -69,8 +68,9 @@ e recebem `isAdmin` no payload do token.
 
 **Consequência.** Fluxo mais simples para o usuário e controle total sobre o token.
 Em contrapartida, passa a ser responsabilidade do projeto: rate limit, expiração, invalidação,
-rotação de chaves e revogação — nada disso vem pronto. O rate limit atual tem lacunas
-(ver `docs/TASKS.md`), e não há revogação de token emitido.
+rotação de chaves e revogação — nada disso vem pronto. O rate limit atual não cobre admins
+(ver `docs/TASKS.md`), e não há revogação de token emitido. Os admins/senseis ganharam papel
+próprio depois (ADR-013).
 
 ---
 
@@ -103,8 +103,8 @@ sem o SDK oficial.
 
 **Consequência.** Nenhum dado de cartão passa pela API. O `cardId` do usuário serve de chave de
 idempotência na criação da preferência, e a confirmação é idempotente por `paymentId` + status.
-Em troca, o projeto depende de um endpoint público para o webhook — que ainda precisa de
-validação de assinatura.
+Em troca, o projeto depende de um endpoint público para o webhook — protegido pela validação
+de `x-signature` desde 2026-12-04.
 
 ---
 
@@ -203,3 +203,76 @@ dados impressos na frente, com CPF e nascimento omitidos. O `cardId` passou a se
 não serve como prova porque a página mostra a hora da consulta. Em troca, a rota é pública e
 enumerável apenas por `cardId` com UUID v4 (122 bits), o que torna a adivinhação inviável — mas
 não há rate limit próprio. Mudar o `cardId` de alguém invalida o PDF impresso dessa pessoa.
+
+---
+
+## ADR-012 — Segredos no SSM Parameter Store
+
+**Status:** Aceita · **Data:** 2026-12-04
+
+**Contexto.** Os segredos (URL do banco, chaves JWT, tokens do Resend e do Mercado Pago) iam como
+variável de ambiente em texto no stack, visíveis no console da Lambda e no template do CDK.
+
+**Decisão.** SecureString no SSM em `/kentouryukaipass/prod/<NOME>` (lista em `iac/secrets.ts`).
+A Lambda recebe só `SECRETS_PATH` e copia tudo para `process.env` na primeira requisição
+(`load-secrets`). `npm run secrets:push` envia do `.env`; `secrets:reload` reinicia as instâncias.
+Parâmetros SecureString padrão do SSM não têm custo por segredo, ao contrário do Secrets Manager.
+
+**Consequência.** Segredo fora do template e do console. Em troca, nada pode ler segredo na
+importação de módulo (o `db` passou a ser criado no primeiro uso), e trocar um segredo exige
+`secrets:reload`.
+
+---
+
+## ADR-013 — Papéis admin/sensei lidos do banco e escopo por dojo
+
+**Status:** Aceita · **Data:** 2026-12-07
+
+**Contexto.** Com vários dojos, cada sensei deve aprovar só os próprios alunos, enquanto o
+presidente vê tudo. Colocar papel e dojos no JWT faria uma mudança (trocar o sensei de dojo, tirar
+um acesso) só valer quando o token expirasse.
+
+**Decisão.** `admins.role` (`admin` | `sensei`) e a tabela N:N `dojo_senseis`. O token continua só
+com `isAdmin`; `getAdminScope` lê papel e dojos do banco a cada requisição. Sensei não decide faixa
+preta nem o próprio cadastro; aluno fora do escopo responde 404. Só senseis são vinculados a
+dojos (admin já vê tudo). O papel inicial "presidente" foi fundido em "admin" (o valor antigo
+continua sendo lido como admin).
+
+**Consequência.** Mudança de permissão vale na hora, ao custo de uma consulta a mais por
+requisição de admin. Dojo sem sensei fica com os admins, exibido como "Cuidado pelo presidente
+Jeovaldo Pereira Barreto".
+
+---
+
+## ADR-014 — Descartar a conexão ociosa com o Postgres (Neon)
+
+**Status:** Aceita · **Data:** 2026-12-07
+
+**Contexto.** Depois de alguns minutos parada, a primeira consulta da Lambda falhava com
+"Failed query": o Neon encerra conexões ociosas e a instância congelada não percebe; o erro do
+banco ainda vazava SQL e parâmetros para o cliente.
+
+**Decisão.** `getDb` recria o cliente quando a última consulta foi há mais de 1 min
+(`DB_IDLE_RESET_MS`), com `max: 1`, `idle_timeout: 20`, `max_lifetime: 300` e `connect_timeout: 10`.
+O roteador responde 500 genérico e loga a causa.
+
+**Consequência.** Fim do erro intermitente, com o custo de reconectar após pausa (dezenas de ms).
+Se a concorrência crescer, o próximo passo é o pooler do Neon.
+
+---
+
+## ADR-015 — PDF da carteirinha com imagens pintadas no canvas
+
+**Status:** Aceita · **Data:** 2026-12-07 · **Repositório:** `kentouryukaipass-web`
+
+**Contexto.** O PDF é gerado no navegador (`html-to-image` + `jspdf`). No celular (Safari iOS e
+alguns Android), as imagens dentro do SVG/foreignObject não eram desenhadas: o PDF saía sem logo,
+sem o kanji e sem a assinatura.
+
+**Decisão.** Em `CardPdfExport.tsx`, as camadas de imagem são medidas (caixa, transform, origem,
+opacidade, `object-fit`), escondidas durante a captura e pintadas direto no canvas depois; a foto
+é pintada à parte. Se algo falhar, recaptura sem esconder.
+
+**Consequência.** PDF completo independente do suporte do navegador a imagens em foreignObject.
+Mudança de layout que envolva imagem precisa continuar compatível com essa medição (transform e
+`object-fit` são lidos do CSS calculado).

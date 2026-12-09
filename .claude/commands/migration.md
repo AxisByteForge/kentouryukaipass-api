@@ -15,5 +15,10 @@ Mudança de schema pedida: **$ARGUMENTS**
    insert/update, e os specs afetados.
 6. Atualize a seção "Modelo de dados" de `docs/ARCHITECTURE.md`.
 7. Rode `npm run lint && npm test && npm run build:prod`.
+8. **Não rode `npm run db:migrate` em produção** (a tabela de controle do Drizzle está vazia e ele
+   falha). Prepare a versão idempotente do SQL (`IF NOT EXISTS`, `ON CONFLICT DO NOTHING`) e só
+   aplique no banco de produção com o meu OK, via script Node que lê `DATABASE_URL` do `.env`
+   sem imprimi-la. Se a migration remove algo que a API no ar usa, divida em duas fases
+   (cria/copia → deploy → remove).
 
 Nunca edite uma migration já commitada — gere uma nova.

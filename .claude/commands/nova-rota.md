@@ -19,6 +19,8 @@ Siga exatamente esta ordem, consultando `docs/CONVENTIONS.md`:
 4. **`src/handlers/<rota>/index.ts`** — nesta ordem: `verifyToken` (se autenticada) →
    checagem de `isAdmin` (se admin) → schema Zod → service → desembrulho do `Either`.
    O `catch` trata apenas `ZodError` via `mapZodErrorToFailure` e repropaga o resto.
+   Rota de admin: use `adminHandler` (`src/handlers/_shared/admin-handler.ts`) e decida admin ×
+   sensei no service com `getAdminScope`/`requireAdminRole` (`src/shared/utils/adminScope.ts`).
 5. **`src/index.ts`** — registre o par método/caminho na tabela `routes`. Sem isso a rota dá 404.
 6. **`.vscode/payloads/<rota>-payload.json`** — payload de exemplo, e o atalho correspondente
    no `package.json`.

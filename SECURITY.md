@@ -29,17 +29,23 @@ demonstrado.
 Falhas já mapeadas internamente e registradas em [`docs/TASKS.md`](docs/TASKS.md) — reportá-las
 de novo não é necessário, mas análise mais profunda é bem-vinda:
 
-- Código de login validado sem vínculo com o usuário que o solicitou.
-- Webhook do Mercado Pago sem validação de assinatura.
-- Rate limit de envio de código não cobre administradores.
-- Role IAM da Lambda mais ampla do que o necessário.
-- Não há revogação de token já emitido.
+- Rate limit de envio de código não cobre admins e senseis.
+- Não há revogação de token já emitido (o papel e os dojos, porém, são relidos do banco a cada
+  requisição de admin).
+- Códigos de login fixos de teste ainda ativos durante a fase de testes (desligar antes do lançamento).
+- A rota pública `GET /cards/validate` não tem rate limit próprio (o `cardId` tem 122 bits aleatórios).
 
 ## Práticas do projeto
 
 - Senha não existe no sistema: autenticação é por código de uso único com validade de 10 minutos.
 - JWT assinado em RS256, com chave privada apenas no ambiente de execução.
-- Segredo só por variável de ambiente; `.env` é git-ignored e nunca deve ser commitado.
+- Segredos de produção no SSM Parameter Store (SecureString); `.env` é git-ignored e nunca deve
+  ser commitado. Role IAM da Lambda com o mínimo necessário.
+- Webhook do Mercado Pago com validação de `x-signature` (HMAC-SHA256, falha fechada).
+- Código de login vinculado ao usuário que o pediu.
+- Documento de identidade (RG/CNH) em bucket privado, visto pelo admin por link de 15 min e
+  apagado após a análise.
+- Sensei só acessa alunos dos próprios dojos; erro 500 não expõe mensagem interna.
 - Logs passam por `src/shared/utils/logger.ts`, que redige campos sensíveis. Ao adicionar campo
   sensível novo, inclua a chave em `SENSITIVE_KEYS`.
 - Nenhum dado de cartão trafega pela API — o pagamento acontece no domínio do Mercado Pago.
@@ -48,7 +54,8 @@ de novo não é necessário, mas análise mais profunda é bem-vinda:
 ## Se um segredo vazar
 
 1. Rotacione a credencial no provedor imediatamente (AWS, Mercado Pago, Resend, banco).
-2. Atualize a variável no ambiente e redeploy (`npm run cdk:deploy`).
+2. Atualize o parâmetro no SSM (`npm run secrets:push -- <NOME>`) e reinicie a Lambda
+   (`npm run secrets:reload`).
 3. Reescrever o histórico do Git **não** basta: considere o segredo comprometido de forma permanente.
 4. Havendo indício de acesso a dado pessoal, acione o responsável pela federação — a LGPD prevê
    comunicação à ANPD e aos titulares em caso de incidente com risco relevante.

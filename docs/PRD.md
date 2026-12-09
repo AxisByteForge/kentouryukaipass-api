@@ -22,7 +22,8 @@ identifica sua carteirinha do ano.
 | Persona | Quem é | O que precisa |
 | --- | --- | --- |
 | **Praticante** | Aluno de karatê filiado à Kentouryukai | Se cadastrar, enviar foto, pagar a anuidade e ter a carteirinha válida |
-| **Administrador** | Responsável pela federação | Conferir cadastros pendentes e aprovar ou rejeitar |
+| **Admin** | Presidente Jeovaldo Pereira Barreto e quem ele designar | Ver e decidir todos os cadastros, cadastrar dojos e senseis, cancelar carteirinhas |
+| **Sensei** | Responsável por um ou mais dojos | Conferir e aprovar/recusar os alunos dos próprios dojos |
 
 ## Jornada do praticante
 
@@ -56,12 +57,16 @@ identifica sua carteirinha do ano.
 
 - O praticante escolhe o **dojo** numa lista cadastrada pelo admin. A matriz é a
   **Puro Impacto** (São Paulo/SP).
-- **Admin** (Shihan Jeovaldo): vê e decide todos os praticantes, cadastra dojos e admins,
-  define os senseis responsáveis de cada dojo (um dojo pode ter vários senseis, e um sensei
-  pode cuidar de vários dojos) e é o único que cancela/reativa carteirinha.
-- **Sensei** (admin de dojo): vê e aprova/recusa só os alunos dos dojos em que é responsável.
-  Não decide **faixa preta** nem o próprio cadastro: esses ficam com o admin.
-- Dojo sem sensei responsável: os alunos ficam com o admin.
+- Existem só dois papéis: **Admin** e **Sensei** (o antigo "presidente" virou admin).
+- **Admin** (presidente Jeovaldo Pereira Barreto e quem mais ele designar): vê e decide todos os
+  praticantes, cadastra dojos e senseis, define os senseis responsáveis de cada dojo (um dojo
+  pode ter vários senseis, e um sensei pode cuidar de vários dojos) e é o único que
+  cancela/reativa carteirinha.
+- **Sensei**: vê e aprova/recusa só os alunos dos dojos em que é responsável. Não decide
+  **faixa preta** nem o próprio cadastro: esses ficam com o admin. É cadastrado pelo admin
+  com nome, e-mail, **CPF e telefone** (obrigatórios no cadastro novo).
+- Só senseis são vinculados a dojos (o admin já vê todos). Dojo sem sensei aparece como
+  "Cuidado pelo presidente Jeovaldo Pereira Barreto" e os alunos ficam com os admins.
 - Aluno que troca de dojo volta para análise, agora do sensei do dojo novo.
 - O admin filtra por dojo, faixa, situação da carteirinha (válida, vencida, sem pagamento)
   e vê quem aprovou cada cadastro.
@@ -90,7 +95,8 @@ Todo usuário nasce `pending`. A decisão é de um **admin** (admin ou sensei do
 - Ao pedir um novo código, os anteriores do mesmo usuário são invalidados.
 - **Rate limit:** a partir de 2 códigos gerados no último minuto, a API responde `429` com
   `lastTokenTime` e `retryAfter` (último envio + 1 minuto).
-- Administradores ficam em tabela separada (`admins`) e recebem `isAdmin: true` no token.
+- Admins e senseis ficam em tabela separada (`admins`, coluna `role`) e recebem `isAdmin: true`
+  no token; o papel e os dojos são lidos do banco a cada requisição.
 
 ### Faixas (karatê)
 
@@ -151,10 +157,12 @@ Code do verso. Também é a chave de idempotência do checkout. Único no banco
 
 ### Aprovação
 
-- Só token com `isAdmin: true` aprova ou rejeita.
-- `GET /api/v1/admins/users/pending` lista os pendentes paginados (até 100 por página),
-  ordenados do mais antigo para o mais novo.
-- A decisão é binária: `approved` ou `rejected`. Não há fila de revisão nem histórico da decisão.
+- Só admin ou sensei (com as travas acima) aprova ou rejeita.
+- A tela de pendentes lista do mais antigo para o mais novo, com filtro por dojo e por faixa
+  (ex.: só brancas, só pretas), e avisa quando o cadastro precisa de outro admin (faixa preta
+  ou o próprio sensei).
+- A decisão é binária: `approved` ou `rejected`. Guarda-se só a última decisão (quem e quando),
+  não um histórico completo.
 
 ## Fora de escopo hoje
 
@@ -164,7 +172,8 @@ Code do verso. Também é a chave de idempotência do checkout. Único no banco
   frente e verso no navegador.
 - Histórico de graduações e exames de faixa.
 - Notificação de vencimento.
-- Autoatendimento administrativo (criar outro admin pela API).
+- Cadastrar outro **admin** pelo site (o site só cadastra senseis; admin novo é inserido direto
+  no banco).
 - Painel de relatórios ou exportação.
 
 ## Métricas que importam

@@ -1,7 +1,9 @@
 # Plano de Criação — Frontend (`ifkpass-web`)
 
-> Documento de planejamento para criação do site mobile-first do IFK Pass.
-> Serve como guia passo a passo para desenvolvimento humano ou assistido por IA.
+> **Documento histórico (dezembro de 2026).** Este plano foi executado: o site existe em
+> `../kentouryukaipass-web` e está no ar em `https://pass.kentouryukai.com.br`. Nomes como
+> "IFK Pass" e `ifkpass-*` são da época. Para o estado atual do site, leia
+> `../kentouryukaipass-web/CLAUDE.md`; para a API, `docs/API.md`.
 
 ## Objetivo
 

@@ -13,9 +13,12 @@ se for mexer em infraestrutura.
 npm install
 cp .env.example .env     # preencha os valores
 docker compose up -d     # sobe o Postgres local
-npm run db:migrate       # aplica as migrations
+npm run db:migrate       # aplica as migrations (no banco local, vazio, funciona)
 npm test                 # confere que está tudo de pé
 ```
+
+> Em produção o `db:migrate` **não** funciona (tabela de controle vazia) — migrations são
+> aplicadas à mão. Ver `CLAUDE.md` › Armadilhas técnicas.
 
 As chaves JWT são RSA em base64. Para gerar um par de desenvolvimento:
 
@@ -31,17 +34,17 @@ Nunca commite `.env`, `.pem` ou chave em qualquer formato.
 
 ## Fluxo
 
-1. Saia de `develop` atualizado: `git checkout develop && git pull`.
-2. Crie a branch: `feat/listar-pendentes`, `fix/webhook-duplicado`, `docs/atualiza-readme`.
-3. Implemente, com teste junto.
-4. Rode a tríade antes de abrir o PR:
+1. Trabalhe em `develop` atualizado: `git checkout develop && git pull`. Mudança grande pode ter
+   branch própria (`feat/...`, `fix/...`) que volta para `develop`.
+2. Implemente, com teste junto.
+3. Rode a tríade antes de commitar:
 
    ```bash
    npm run lint && npm test && npm run build:prod
    ```
 
    `build:prod` executa `tsc --noEmit` — é o único passo com type-check completo.
-5. Abra o PR para `develop`. `main` só recebe merge vindo de `develop`.
+4. `main` só recebe merge vindo de `develop` — nunca commit direto.
 
 ## Commits
 
@@ -64,7 +67,8 @@ Um assunto por commit. Mudança de schema Drizzle vai no mesmo commit que a migr
 - [ ] Rota nova foi registrada na tabela de `src/index.ts`.
 - [ ] Service novo tem `.spec.ts` cobrindo sucesso e cada caminho de erro.
 - [ ] Variável de ambiente nova foi adicionada ao `environment` em
-      `iac/stacks/kentouryukaipass-api-stack.ts` **e** ao `.env.example`.
+      `iac/stacks/kentouryukaipass-api-stack.ts` (ou, se for segredo, a `iac/secrets.ts`)
+      **e** ao `.env.example`.
 - [ ] Mudança de schema tem migration commitada em `drizzle/migrations/`.
 - [ ] Endpoint novo ou alterado está em `docs/API.md`.
 - [ ] Mudança de regra de negócio (valor, prazo, faixa) está em `docs/PRD.md`.
@@ -90,12 +94,16 @@ Há atalhos prontos no `package.json` (`npm run lambda:create-user`, `lambda:aut
 
 ## Deploy
 
-Só a partir de `main`, após o merge do PR:
+Hoje o deploy sai de `develop`, sempre com o OK do dono do projeto (há um único ambiente, que é
+produção):
 
 ```bash
 npm run cdk:diff      # confira o que vai mudar
 npm run cdk:deploy    # roda build:prod e sobe o stack
 ```
+
+Se a mudança tem migration, aplique-a no banco **antes** do deploy (ou em duas fases, quando
+remove algo que a versão no ar ainda usa).
 
 Não existe pipeline automatizado ainda — ver `docs/TASKS.md`.
 
