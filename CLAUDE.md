@@ -203,9 +203,12 @@ tudo para `process.env` na primeira requisição de cada instância. Localmente 
 
 ## Ambiente de desenvolvimento
 
-- O projeto roda em **WSL (Ubuntu)**: `~/workspaces/me/kentouryukai-pass/{kentouryukaipass-api,kentouryukaipass-web}`.
-  Na raiz da pasta ficam arquivos de referência fora dos repositórios (`PLAN.md`, layouts HTML da
-  carteirinha, `assinatura.jpeg`, logos em PNG).
+- Os dois repositórios ficam lado a lado numa mesma pasta. No computador principal do dono é um **WSL
+  (Ubuntu)**: `~/workspaces/me/kentouryukai-pass/{kentouryukaipass-api,kentouryukaipass-web}`; em outras
+  máquinas (ex.: macOS, `~/Documents/workspaces`) o caminho muda, mas a estrutura é a mesma.
+  Na raiz da pasta ficam arquivos de referência **fora dos repositórios** (`PLAN.md`, layouts HTML da
+  carteirinha, `assinatura.jpeg`, logos em PNG). Eles **não vêm no clone**: em outra máquina, copie-os
+  do computador principal. Sem eles, `npm run assets` do site não funciona; o resto não depende deles.
 - Node 24 via nvm. Em shells não interativos, exporte o PATH do nvm antes de `npm`/`npx`.
 - Credenciais AWS configuradas no WSL (`aws` CLI) para deploy, SSM e logs.
 - O `.env` não vai no Git: em outro computador, copie-o de forma segura ou recrie a partir de
