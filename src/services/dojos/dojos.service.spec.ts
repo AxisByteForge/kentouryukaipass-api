@@ -43,7 +43,7 @@ describe('Dojos Service', () => {
     );
   });
 
-  it('lista pública não expõe senseis nem contagem', async () => {
+  it('lista pública expõe só id e nome dos senseis, sem contagem', async () => {
     vi.mocked(listDojos).mockResolvedValue([dojo]);
     const result = await listPublicDojos();
     if (result.isRight()) {
@@ -52,7 +52,8 @@ describe('Dojos Service', () => {
           id: 'dojo-1',
           name: 'Puro Impacto',
           city: 'São Paulo/SP',
-          isHeadquarters: true
+          isHeadquarters: true,
+          senseis: [{ id: 'admin-1', name: 'Jeovaldo Barreto' }]
         }
       ]);
     }

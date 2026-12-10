@@ -16,6 +16,8 @@ export interface PublicDojo {
   name: string;
   city: string;
   isHeadquarters: boolean;
+  /** Só id e nome dos senseis responsáveis (vazio: cuidado pelo presidente) */
+  senseis: { id: string; name: string }[];
 }
 
 /** Lista para o praticante escolher o dojo (sem dados de admin). */
@@ -24,11 +26,12 @@ export const listPublicDojos = async (): Promise<
 > => {
   const dojos = await listDojos();
   return right({
-    dojos: dojos.map(({ id, name, city, isHeadquarters }) => ({
+    dojos: dojos.map(({ id, name, city, isHeadquarters, senseis }) => ({
       id,
       name,
       city,
-      isHeadquarters
+      isHeadquarters,
+      senseis: senseis.map((sensei) => ({ id: sensei.id, name: sensei.name }))
     }))
   });
 };

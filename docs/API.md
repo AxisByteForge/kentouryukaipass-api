@@ -206,9 +206,10 @@ preferência volta para o site via `GET /mercado-pago/return`.
 
 Lista para o praticante escolher o dojo (matriz primeiro, depois por nome).
 
-- `200` → `{ "dojos": [{ "id": "uuid", "name": "Puro Impacto", "city": "São Paulo/SP", "isHeadquarters": true }] }`
+- `200` → `{ "dojos": [{ "id": "uuid", "name": "Puro Impacto", "city": "São Paulo/SP", "isHeadquarters": true, "senseis": [{ "id": "uuid", "name": "Fulano de Tal" }] }] }`
 
-Não expõe senseis nem contagem de alunos.
+`senseis` traz só `id` e `nome` dos responsáveis (o site usa para o praticante escolher o sensei do dojo;
+lista vazia = dojo cuidado pelo presidente). Não expõe CPF, e-mail, telefone nem contagem de alunos.
 
 ---
 
