@@ -15,7 +15,8 @@ Legenda de prioridade: 🔴 crítico · 🟡 importante · 🟢 quando der
 - [ ] 🔴 **Apagar os dados fictícios do banco de produção**: praticantes `@example.com` (e os
       documentos/fotos deles no S3), senseis de teste (`teste.sensei.marcos@example.com`,
       `teste.sensei.paula@example.com`, "Teste admin nala") e os dojos fictícios
-      (Centro, Zona Sul, Shinzen, Associação do Vale). Manter só a **Puro Impacto** e os admins reais.
+      (Centro, Zona Sul, Shinzen, Associação do Vale) e os de 2026-12-10 (Rio de Janeiro, Belo Horizonte,
+      Curitiba, Salvador, Porto Alegre, Recife; senseis `teste.sensei.{carlos,ana,paulo,lucia,rafael}@example.com`). Manter só a **Puro Impacto** e os admins reais.
 - [ ] 🟡 Completar CPF e telefone dos senseis reais cadastrados antes da regra (ex.: Ryan) — a tela
       de Senseis mostra o aviso "sem CPF/telefone".
 - [ ] 🟡 Conferir no celular (Android e iPhone) o PDF da carteirinha: logo, kanji `空手道` e

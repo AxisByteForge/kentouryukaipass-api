@@ -177,7 +177,7 @@ Guia completo: `docs/CONVENTIONS.md`.
 - Logs: CloudWatch `/aws/lambda/kentouryukaipass-api` (`aws logs tail … --since 30m`).
 - **Dados de teste em produção** (remover antes do lançamento, ver `docs/TASKS.md`): praticantes
   fictícios com e-mail `@example.com` e documentos falsos, senseis de teste
-  `teste.sensei.marcos@example.com` / `teste.sensei.paula@example.com`, e dojos fictícios
+  `teste.sensei.marcos@example.com` / `teste.sensei.paula@example.com` (e `teste.sensei.{carlos,ana,paulo,lucia,rafael}@example.com`), e dojos fictícios
   (só a **Puro Impacto** é real).
 
 ## Variáveis de ambiente
