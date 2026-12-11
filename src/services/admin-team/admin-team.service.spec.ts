@@ -4,6 +4,9 @@ import {
   findAdminByCpf,
   findAdminByEmail,
   findAdminById,
+  findDeletedAdminByEmail,
+  restoreAdmin,
+  softDeleteAdmin,
   updateAdmin
 } from '@/infra/database/repository/admins/admins-db.service';
 import { listDojos } from '@/infra/database/repository/dojos/dojos-db.service';
@@ -17,6 +20,7 @@ import { left, right } from '@/shared/types/either';
 import {
   createAdminAsAdmin,
   createSenseiPhotoUpload,
+  deleteAdminAsAdmin,
   getAdminMe,
   senseiPhotoUrlPrefix,
   updateAdminAsAdmin
@@ -259,6 +263,77 @@ describe('AdminTeam Service', () => {
         'sensei-1',
         expect.objectContaining({ photoUrl: undefined })
       );
+    });
+  });
+
+  describe('exclusão lógica de sensei', () => {
+    it('só o admin apaga (403)', async () => {
+      vi.mocked(requireAdminRole).mockResolvedValue(
+        left({ reason: 'Only an admin can do this', statusCode: 403 })
+      );
+      const result = await deleteAdminAsAdmin({
+        adminId: 's',
+        memberId: 'sensei-1'
+      });
+      expect(result.isLeft()).toBe(true);
+      expect(softDeleteAdmin).not.toHaveBeenCalled();
+    });
+
+    it('não apaga a si mesmo (422)', async () => {
+      const result = await deleteAdminAsAdmin({ adminId: 'p', memberId: 'p' });
+      expect(result.isLeft()).toBe(true);
+      if (result.isLeft()) expect(result.value.statusCode).toBe(422);
+      expect(softDeleteAdmin).not.toHaveBeenCalled();
+    });
+
+    it('acesso inexistente ou já apagado (404)', async () => {
+      vi.mocked(findAdminById).mockResolvedValue(null);
+      const result = await deleteAdminAsAdmin({ adminId: 'p', memberId: 'x' });
+      if (result.isLeft()) expect(result.value.statusCode).toBe(404);
+      expect(softDeleteAdmin).not.toHaveBeenCalled();
+    });
+
+    it('não apaga admin, só sensei (422)', async () => {
+      vi.mocked(findAdminById).mockResolvedValue({ ...admin, role: 'admin' });
+      const result = await deleteAdminAsAdmin({
+        adminId: 'p',
+        memberId: 'sensei-1'
+      });
+      if (result.isLeft()) expect(result.value.statusCode).toBe(422);
+      expect(softDeleteAdmin).not.toHaveBeenCalled();
+    });
+
+    it('apaga um sensei', async () => {
+      vi.mocked(findAdminById).mockResolvedValue(admin);
+      const result = await deleteAdminAsAdmin({
+        adminId: 'p',
+        memberId: 'sensei-1'
+      });
+      expect(result.isRight()).toBe(true);
+      expect(softDeleteAdmin).toHaveBeenCalledWith('sensei-1');
+    });
+
+    it('cadastrar o e-mail de um sensei apagado reativa o registro', async () => {
+      vi.mocked(findAdminByEmail).mockResolvedValue(null);
+      vi.mocked(findUserByEmail).mockResolvedValue(null);
+      vi.mocked(findAdminByCpf).mockResolvedValue(null);
+      vi.mocked(findDeletedAdminByEmail).mockResolvedValue(admin);
+      vi.mocked(restoreAdmin).mockResolvedValue(admin);
+      const result = await createAdminAsAdmin({
+        adminId: 'p',
+        email: 'Marcos@Example.com',
+        name: 'Marcos',
+        lastName: 'Tanaka',
+        cpf: '52998224725',
+        phone: '11987654321',
+        role: 'sensei'
+      });
+      expect(result.isRight()).toBe(true);
+      expect(restoreAdmin).toHaveBeenCalledWith(
+        'sensei-1',
+        expect.objectContaining({ name: 'Marcos' })
+      );
+      expect(createAdmin).not.toHaveBeenCalled();
     });
   });
 });

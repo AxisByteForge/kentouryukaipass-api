@@ -1,4 +1,4 @@
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { db } from '@/shared/lib/db';
 import {
   ADMIN_ROLES,
@@ -6,7 +6,7 @@ import {
   type AdminScope
 } from '@/shared/utils/adminScope';
 
-import { Admin, admins, users } from '../../schemas';
+import { Admin, admins, dojoSenseis, users } from '../../schemas';
 import { findDojoIdsBySensei } from '../dojos/dojos-db.service';
 import { AdminsDbData } from './admins-db.interface';
 
@@ -18,6 +18,9 @@ const toRole = (value: string | null | undefined): AdminRole => {
     ? (value as AdminRole)
     : 'sensei';
 };
+
+/** Admin apagado (exclusão lógica) não loga e não aparece em consulta alguma. */
+const active = isNull(admins.deletedAt);
 
 const userDbData = (admin: Admin): AdminsDbData => ({
   id: admin.id,
@@ -37,7 +40,7 @@ export const findAdminByEmail = async (
   const admin = await db
     .select()
     .from(admins)
-    .where(eq(admins.email, email))
+    .where(and(eq(admins.email, email), active))
     .limit(1);
 
   if (!admin || admin.length === 0) return null;
@@ -51,7 +54,7 @@ export const findAdminById = async (
   const admin = await db
     .select()
     .from(admins)
-    .where(eq(admins.id, id))
+    .where(and(eq(admins.id, id), active))
     .limit(1);
 
   if (!admin || admin.length === 0) return null;
@@ -81,6 +84,7 @@ export const listAdmins = async (): Promise<AdminsDbData[]> => {
   const rows = await db
     .select()
     .from(admins)
+    .where(active)
     .orderBy(asc(admins.name), asc(admins.lastName));
   return rows.map(userDbData);
 };
@@ -105,7 +109,7 @@ export const findAdminByCpf = async (
   const [row] = await db
     .select()
     .from(admins)
-    .where(eq(admins.cpf, cpf))
+    .where(and(eq(admins.cpf, cpf), active))
     .limit(1);
   return row ? userDbData(row) : null;
 };
@@ -140,4 +144,50 @@ export const updateUserStatus = async (
       updatedAt: new Date()
     })
     .where(eq(users.id, id));
+};
+
+/** Acesso apagado com esse e-mail (para reativar em vez de duplicar). */
+export const findDeletedAdminByEmail = async (
+  email: string
+): Promise<AdminsDbData | null> => {
+  const [row] = await db
+    .select()
+    .from(admins)
+    .where(and(eq(admins.email, email), sql`${admins.deletedAt} is not null`))
+    .limit(1);
+  return row ? userDbData(row) : null;
+};
+
+/** Reativa um acesso apagado, já com os dados novos. */
+export const restoreAdmin = async (
+  id: string,
+  data: {
+    name: string;
+    lastName: string;
+    cpf: string;
+    phone: string;
+    role: AdminRole;
+    photoUrl?: string;
+  }
+): Promise<AdminsDbData | null> => {
+  const [row] = await db
+    .update(admins)
+    .set({ ...data, deletedAt: null })
+    .where(eq(admins.id, id))
+    .returning();
+  return row ? userDbData(row) : null;
+};
+
+/**
+ * Exclusão lógica: marca como apagado e solta o sensei dos dojos (eles ficam
+ * com o presidente). O registro permanece para o histórico de revisões.
+ */
+export const softDeleteAdmin = async (id: string): Promise<void> => {
+  await db.transaction(async (tx) => {
+    await tx
+      .update(admins)
+      .set({ deletedAt: new Date() })
+      .where(and(eq(admins.id, id), active));
+    await tx.delete(dojoSenseis).where(eq(dojoSenseis.adminId, id));
+  });
 };

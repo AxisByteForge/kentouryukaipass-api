@@ -16,6 +16,8 @@ partir do histórico do Git; as datas são as dos commits correspondentes.
   mantém o vínculo dos praticantes; matriz não pode ser apagada. O nome só é único entre dojos ativos.
   Migration `0009_dojo_address_soft_delete`.
 - **Graduação travada para o aluno** depois da primeira aprovação (`create-profile` → 422).
+- **Exclusão lógica de sensei** (`admins.deleted_at`, migration `0011_admin_soft_delete`,
+  `POST /admins/team/delete`): perde o acesso na hora e sai dos dojos; mesmo e-mail reativa o registro.
 - **Foto do sensei** (`admins.photo_url`, migration `0010_sensei_photo`, `POST /admins/team/photo`): só no
   painel de senseis, para o presidente reconhecer cada um. Pasta `senseis/` do bucket de fotos.
 

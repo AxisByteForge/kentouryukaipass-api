@@ -66,7 +66,7 @@ const senseisByDojo = async (
     })
     .from(dojoSenseis)
     .innerJoin(admins, eq(admins.id, dojoSenseis.adminId))
-    .where(inArray(dojoSenseis.dojoId, dojoIds))
+    .where(and(inArray(dojoSenseis.dojoId, dojoIds), isNull(admins.deletedAt)))
     .orderBy(asc(admins.name), asc(admins.lastName));
   for (const row of rows) {
     const list = map.get(row.dojoId) ?? [];

@@ -4,7 +4,10 @@ import {
   findAdminByCpf,
   findAdminByEmail,
   findAdminById,
+  findDeletedAdminByEmail,
   listAdmins,
+  restoreAdmin,
+  softDeleteAdmin,
   updateAdmin
 } from '@/infra/database/repository/admins/admins-db.service';
 import { getPresignedUploadUrl } from '@/infra/storage/s3.service';
@@ -156,16 +159,49 @@ export const createAdminAsAdmin = async (input: {
 
   if (await cpfTaken(input.cpf)) return left(CPF_TAKEN);
 
-  const admin = await createAdmin({
-    email,
+  const data = {
     name: input.name.trim(),
     lastName: input.lastName.trim(),
     cpf: input.cpf,
     phone: input.phone,
     role: input.role,
     photoUrl: input.photoUrl
-  });
+  };
+  // E-mail de um acesso apagado: reativa o mesmo registro (o e-mail é único)
+  const deleted = await findDeletedAdminByEmail(email);
+  if (deleted) {
+    const restored = await restoreAdmin(deleted.id, data);
+    if (restored) return right(toListItem(restored));
+  }
+  const admin = await createAdmin({ email, ...data });
   return right(toListItem(admin));
+};
+
+/**
+ * Exclusão lógica de um sensei (só admin). Ele perde o acesso na hora, sai das
+ * listas e dos dojos (que ficam com o presidente); o nome dele continua em
+ * "analisado por" nos cadastros que decidiu. Cadastrar o mesmo e-mail de novo
+ * reativa o acesso. Admins não são apagados por aqui, nem a si mesmo.
+ */
+export const deleteAdminAsAdmin = async (input: {
+  adminId: string;
+  memberId: string;
+}): Promise<Either<Failure, { message: string }>> => {
+  const allowed = await requireAdminRole(input.adminId);
+  if (allowed.isLeft()) return left(allowed.value);
+
+  if (input.memberId === input.adminId) {
+    return left({ reason: 'You cannot delete yourself', statusCode: 422 });
+  }
+  const member = await findAdminById(input.memberId);
+  if (!member) {
+    return left({ reason: 'Administrator not found', statusCode: 404 });
+  }
+  if (member.role !== 'sensei') {
+    return left({ reason: 'Only senseis can be deleted', statusCode: 422 });
+  }
+  await softDeleteAdmin(member.id);
+  return right({ message: 'Deleted' });
 };
 
 /** Atualiza nome, CPF e telefone de um sensei/admin (e-mail e papel não mudam). */

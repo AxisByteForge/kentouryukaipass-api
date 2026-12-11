@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   createAdminAsAdmin,
   createSenseiPhotoUpload,
+  deleteAdminAsAdmin,
   getAdminMe,
   listAdminsAsAdmin,
   senseiPhotoUrlPrefix,
@@ -47,6 +48,8 @@ const photoUrl = z
   )
   .optional();
 
+const deleteSchema = z.object({ memberId: z.string().uuid() });
+
 const createSchema = z.object({
   email: z.string().trim().email().max(255),
   name,
@@ -80,3 +83,8 @@ export const senseiPhotoUpload = adminHandler(
   async (_event, adminId) => createSenseiPhotoUpload(adminId),
   201
 );
+
+export const deleteAdminMember = adminHandler(async (event, adminId) => {
+  const body = deleteSchema.parse(JSON.parse(event.body || '{}'));
+  return deleteAdminAsAdmin({ ...body, adminId });
+});

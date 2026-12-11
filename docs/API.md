@@ -43,6 +43,7 @@ sem detalhes internos.
 | POST | `/api/v1/admins/team` | **só admin** |
 | POST | `/api/v1/admins/team/update` | **só admin** |
 | POST | `/api/v1/admins/team/photo` | **só admin** (URL de envio da foto do sensei) |
+| POST | `/api/v1/admins/team/delete` | **só admin** (exclusão lógica de sensei) |
 | POST | `/api/v1/mercado-pago/webhook` | Mercado Pago (assinatura `x-signature`) |
 | GET | `/api/v1/mercado-pago/return` | pública (retorno do checkout → site) |
 | GET | `/api/v1/cards/validate` | pública (QR Code da carteirinha) |
@@ -367,6 +368,20 @@ Cadastra um acesso (o site cadastra sempre `sensei`).
 E-mail e papel não mudam por aqui. `photoUrl` é opcional: ausente mantém a foto atual (não há remoção).
 
 - `200` → o membro · `400` · `404` · `409` CPF já está em outro acesso
+
+### POST `/api/v1/admins/team/delete` — só admin
+
+```json
+{ "memberId": "uuid" }
+```
+
+Exclusão **lógica** de um sensei (`admins.deleted_at`): ele perde o acesso na hora (login e token deixam de
+valer), some das listas e é solto dos dojos (que ficam com o presidente). O nome dele continua em "analisado
+por" nos cadastros que decidiu. Cadastrar o mesmo e-mail de novo (`POST /admins/team`) **reativa** o
+registro. Só senseis são apagados (admin não), e ninguém apaga a si mesmo.
+
+- `200` → `{ "message": "Deleted" }` · `400` · `403` sensei · `404` não existe ou já foi apagado ·
+  `422` `Only senseis can be deleted` / `You cannot delete yourself`
 
 ### POST `/api/v1/admins/team/photo` — só admin
 

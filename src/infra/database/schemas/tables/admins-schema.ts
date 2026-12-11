@@ -22,6 +22,9 @@ export const admins = pgTable(
     // Foto do sensei (só aparece no painel do admin). Bucket público de fotos,
     // pasta `senseis/`.
     photoUrl: varchar('photo_url', { length: 512 }),
+    // Exclusão lógica: sensei apagado perde o acesso e some das listas, mas o
+    // registro fica (o nome dele segue em "analisado por" nos cadastros).
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow()

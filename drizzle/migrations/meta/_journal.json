@@ -78,6 +78,13 @@
       "when": 1796960479534,
       "tag": "0010_sensei_photo",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796961256777,
+      "tag": "0011_admin_soft_delete",
+      "breakpoints": true
     }
   ]
 }
