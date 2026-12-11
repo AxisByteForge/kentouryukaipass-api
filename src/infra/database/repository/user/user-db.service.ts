@@ -13,7 +13,7 @@ import {
 import { db } from '@/shared/lib/db';
 
 import { UserDbData } from './user-db.interface';
-import { admins, User, users } from '../../schemas';
+import { admins, authTokens, User, users } from '../../schemas';
 
 // Helper to convert User to UserDbData
 const userDbData = (user: User): UserDbData => ({
@@ -41,8 +41,12 @@ const userDbData = (user: User): UserDbData => ({
   rejectionCategory: user.rejectionCategory ?? undefined,
   rejectionNote: user.rejectionNote ?? undefined,
   resubmittedAt: user.resubmittedAt?.toISOString() ?? undefined,
+  deletedAt: user.deletedAt?.toISOString() ?? undefined,
   paymentDetails: user.paymentDetails as UserDbData['paymentDetails']
 });
+
+/** Conta removida (anonimizada) não existe para login, listas nem edição. */
+const notRemoved = isNull(users.deletedAt);
 
 const toDateOrNull = (value: string | null) => (value ? new Date(value) : null);
 
@@ -56,7 +60,12 @@ export const findUsersByCpf = async (
   const rows = await db
     .select()
     .from(users)
-    .where(sql`regexp_replace(${users.cpf}, '\\D', '', 'g') = ${cpfDigits}`);
+    .where(
+      and(
+        sql`regexp_replace(${users.cpf}, '\\D', '', 'g') = ${cpfDigits}`,
+        notRemoved
+      )
+    );
   return rows.map(userDbData);
 };
 
@@ -66,7 +75,7 @@ export const findUserByEmail = async (
   const user = await db
     .select()
     .from(users)
-    .where(eq(users.email, email))
+    .where(and(eq(users.email, email), notRemoved))
     .limit(1);
 
   if (!user || user.length === 0) return null;
@@ -75,13 +84,21 @@ export const findUserByEmail = async (
 };
 
 export const findUserById = async (Id: string): Promise<UserDbData | null> => {
-  const user = await db.select().from(users).where(eq(users.id, Id)).limit(1);
+  const user = await db
+    .select()
+    .from(users)
+    .where(and(eq(users.id, Id), notRemoved))
+    .limit(1);
 
   if (!user || user.length === 0) return null;
 
   return userDbData(user[0]);
 };
 
+/**
+ * Procura pelo cardId, **inclusive contas removidas**: o QR Code antigo precisa
+ * responder "cancelada" (sem nenhum dado pessoal) em vez de "não existe".
+ */
 export const findUserByCardId = async (
   cardId: string
 ): Promise<UserDbData | null> => {
@@ -208,7 +225,7 @@ const validUntil = sql`coalesce(
 )`;
 
 const listConditions = (filters: UserListFilters): SQL | undefined => {
-  const conditions: SQL[] = [];
+  const conditions: SQL[] = [notRemoved];
   if (filters.scopeDojoIds) {
     conditions.push(
       filters.scopeDojoIds.length
@@ -355,3 +372,52 @@ export const countUsers = async (): Promise<number> => {
   const [row] = await db.select({ count: count() }).from(users);
   return row?.count ?? 0;
 };
+
+/**
+ * Remove o praticante apagando os dados pessoais (anonimização, irreversível):
+ * nome, e-mail, CPF, telefone, nascimento, cidade, sensei, foto, documento,
+ * motivos de recusa e códigos de login. Ficam o `cardId`, o dojo/faixa, o
+ * registro de pagamento (obrigação contábil) e quem revisou. A conta passa a
+ * `revoked` e `deleted_at` a tira de listas, login e edição.
+ * Devolve a foto e o documento que estavam gravados, para o service apagar
+ * os arquivos do S3.
+ */
+export const anonymizeUser = async (
+  id: string
+): Promise<{ photoUrl?: string; documentKey?: string } | null> =>
+  db.transaction(async (tx) => {
+    const [current] = await tx
+      .select({ photoUrl: users.photoUrl, documentKey: users.documentKey })
+      .from(users)
+      .where(and(eq(users.id, id), notRemoved))
+      .limit(1);
+    if (!current) return null;
+
+    await tx
+      .update(users)
+      .set({
+        name: 'Removido',
+        lastName: '',
+        email: `removido-${id}@removido.invalid`,
+        cpf: null,
+        phone: null,
+        birthDate: null,
+        city: null,
+        sensei: null,
+        photoUrl: null,
+        documentKey: null,
+        documentVerifiedAt: null,
+        rejectionCategory: null,
+        rejectionNote: null,
+        status: 'revoked',
+        deletedAt: new Date(),
+        updatedAt: new Date()
+      })
+      .where(eq(users.id, id));
+    await tx.delete(authTokens).where(eq(authTokens.userId, id));
+
+    return {
+      photoUrl: current.photoUrl ?? undefined,
+      documentKey: current.documentKey ?? undefined
+    };
+  });

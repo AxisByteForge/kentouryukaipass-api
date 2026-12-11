@@ -30,6 +30,8 @@ export interface UserDbData {
   rejectionCategory?: string | null;
   rejectionNote?: string | null;
   resubmittedAt?: string | null;
+  /** Conta removida e anonimizada (nunca aparece em lista ou login) */
+  deletedAt?: string;
   paymentDetails?: {
     alreadyPaid: boolean;
     status: string;

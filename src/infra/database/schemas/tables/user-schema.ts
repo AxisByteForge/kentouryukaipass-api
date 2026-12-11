@@ -58,6 +58,11 @@ export const users = pgTable(
     // Quando um cadastro recusado foi corrigido e voltou para análise
     resubmittedAt: timestamp('resubmitted_at', { withTimezone: true }),
 
+    // Remoção do praticante: os dados pessoais são apagados (anonimização) e
+    // este campo marca a conta como removida. Fica só o que a lei manda guardar
+    // (pagamento) e o cardId, para o QR Code antigo mostrar "cancelada".
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+
     // Timestamps
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()

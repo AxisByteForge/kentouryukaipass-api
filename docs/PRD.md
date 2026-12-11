@@ -68,6 +68,11 @@ identifica sua carteirinha do ano.
 - Só senseis são vinculados a dojos (o admin já vê todos). Dojo sem sensei aparece como
   "Cuidado pelo presidente Jeovaldo Pereira Barreto" e os alunos ficam com os admins.
 - Aluno que troca de dojo volta para análise, agora do sensei do dojo novo.
+- **Remoção de dados (LGPD):** só o admin (presidente) remove um praticante ou um sensei. É **irreversível**:
+  apaga CPF, telefone, e-mail, foto e documento (inclusive no S3). O aluno vira "Removido" e mantém só o
+  `cardId`, o dojo/faixa e o registro de pagamento (obrigação contábil); o QR Code antigo passa a mostrar
+  "cancelada" sem dados pessoais. O sensei mantém o **nome**, para o "Analisado por X" dos cadastros que
+  decidiu. Pedido de remoção feito pelo próprio aluno (botão no perfil) ficou para uma etapa futura.
 - O dojo tem **endereço completo** (CEP, rua, número, complemento, bairro, cidade/UF). No perfil
   o aluno vê, por padrão, os dojos da cidade que informou e pode marcar "meu dojo fica em outra
   cidade ou estado" para ver todos (se a cidade dele não tem dojo, a lista já vem completa).

@@ -4,9 +4,7 @@ import {
   findAdminByCpf,
   findAdminByEmail,
   findAdminById,
-  findDeletedAdminByEmail,
-  restoreAdmin,
-  softDeleteAdmin,
+  anonymizeAdmin,
   updateAdmin
 } from '@/infra/database/repository/admins/admins-db.service';
 import { listDojos } from '@/infra/database/repository/dojos/dojos-db.service';
@@ -15,7 +13,10 @@ import {
   getAdminScope,
   requireAdminRole
 } from '@/services/admin-scope/admin-scope.service';
-import { getPresignedUploadUrl } from '@/infra/storage/s3.service';
+import {
+  deleteObject,
+  getPresignedUploadUrl
+} from '@/infra/storage/s3.service';
 import { left, right } from '@/shared/types/either';
 import {
   createAdminAsAdmin,
@@ -32,7 +33,8 @@ vi.mock('@/infra/database/repository/dojos/dojos-db.service');
 vi.mock('@/infra/database/repository/user/user-db.service');
 vi.mock('@/services/admin-scope/admin-scope.service');
 vi.mock('@/infra/storage/s3.service', () => ({
-  getPresignedUploadUrl: vi.fn()
+  getPresignedUploadUrl: vi.fn(),
+  deleteObject: vi.fn()
 }));
 
 const admin = {
@@ -266,7 +268,7 @@ describe('AdminTeam Service', () => {
     });
   });
 
-  describe('exclusão lógica de sensei', () => {
+  describe('remoção (anonimização) de sensei', () => {
     it('só o admin apaga (403)', async () => {
       vi.mocked(requireAdminRole).mockResolvedValue(
         left({ reason: 'Only an admin can do this', statusCode: 403 })
@@ -276,21 +278,21 @@ describe('AdminTeam Service', () => {
         memberId: 'sensei-1'
       });
       expect(result.isLeft()).toBe(true);
-      expect(softDeleteAdmin).not.toHaveBeenCalled();
+      expect(anonymizeAdmin).not.toHaveBeenCalled();
     });
 
     it('não apaga a si mesmo (422)', async () => {
       const result = await deleteAdminAsAdmin({ adminId: 'p', memberId: 'p' });
       expect(result.isLeft()).toBe(true);
       if (result.isLeft()) expect(result.value.statusCode).toBe(422);
-      expect(softDeleteAdmin).not.toHaveBeenCalled();
+      expect(anonymizeAdmin).not.toHaveBeenCalled();
     });
 
     it('acesso inexistente ou já apagado (404)', async () => {
       vi.mocked(findAdminById).mockResolvedValue(null);
       const result = await deleteAdminAsAdmin({ adminId: 'p', memberId: 'x' });
       if (result.isLeft()) expect(result.value.statusCode).toBe(404);
-      expect(softDeleteAdmin).not.toHaveBeenCalled();
+      expect(anonymizeAdmin).not.toHaveBeenCalled();
     });
 
     it('não apaga admin, só sensei (422)', async () => {
@@ -300,40 +302,25 @@ describe('AdminTeam Service', () => {
         memberId: 'sensei-1'
       });
       if (result.isLeft()) expect(result.value.statusCode).toBe(422);
-      expect(softDeleteAdmin).not.toHaveBeenCalled();
+      expect(anonymizeAdmin).not.toHaveBeenCalled();
     });
 
-    it('apaga um sensei', async () => {
+    it('anonimiza um sensei e apaga a foto dele no S3', async () => {
+      process.env.PROFILE_BUCKET_NAME = 'bucket-teste';
       vi.mocked(findAdminById).mockResolvedValue(admin);
+      vi.mocked(anonymizeAdmin).mockResolvedValue({
+        photoUrl: 'https://bucket-teste.s3.amazonaws.com/senseis/a/photo-1.jpg'
+      });
       const result = await deleteAdminAsAdmin({
         adminId: 'p',
         memberId: 'sensei-1'
       });
       expect(result.isRight()).toBe(true);
-      expect(softDeleteAdmin).toHaveBeenCalledWith('sensei-1');
-    });
-
-    it('cadastrar o e-mail de um sensei apagado reativa o registro', async () => {
-      vi.mocked(findAdminByEmail).mockResolvedValue(null);
-      vi.mocked(findUserByEmail).mockResolvedValue(null);
-      vi.mocked(findAdminByCpf).mockResolvedValue(null);
-      vi.mocked(findDeletedAdminByEmail).mockResolvedValue(admin);
-      vi.mocked(restoreAdmin).mockResolvedValue(admin);
-      const result = await createAdminAsAdmin({
-        adminId: 'p',
-        email: 'Marcos@Example.com',
-        name: 'Marcos',
-        lastName: 'Tanaka',
-        cpf: '52998224725',
-        phone: '11987654321',
-        role: 'sensei'
-      });
-      expect(result.isRight()).toBe(true);
-      expect(restoreAdmin).toHaveBeenCalledWith(
-        'sensei-1',
-        expect.objectContaining({ name: 'Marcos' })
+      expect(anonymizeAdmin).toHaveBeenCalledWith('sensei-1');
+      expect(deleteObject).toHaveBeenCalledWith(
+        'senseis/a/photo-1.jpg',
+        'bucket-teste'
       );
-      expect(createAdmin).not.toHaveBeenCalled();
     });
   });
 });

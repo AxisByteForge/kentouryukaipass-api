@@ -4,13 +4,15 @@ import {
   findAdminByCpf,
   findAdminByEmail,
   findAdminById,
-  findDeletedAdminByEmail,
+  anonymizeAdmin,
   listAdmins,
-  restoreAdmin,
-  softDeleteAdmin,
   updateAdmin
 } from '@/infra/database/repository/admins/admins-db.service';
-import { getPresignedUploadUrl } from '@/infra/storage/s3.service';
+import {
+  deleteObject,
+  getPresignedUploadUrl
+} from '@/infra/storage/s3.service';
+import { photoKeyFromUrl } from '@/services/daily-cleanup/daily-cleanup.service';
 import { listDojos } from '@/infra/database/repository/dojos/dojos-db.service';
 import { findUserByEmail } from '@/infra/database/repository/user/user-db.service';
 import {
@@ -159,29 +161,23 @@ export const createAdminAsAdmin = async (input: {
 
   if (await cpfTaken(input.cpf)) return left(CPF_TAKEN);
 
-  const data = {
+  const admin = await createAdmin({
+    email,
     name: input.name.trim(),
     lastName: input.lastName.trim(),
     cpf: input.cpf,
     phone: input.phone,
     role: input.role,
     photoUrl: input.photoUrl
-  };
-  // E-mail de um acesso apagado: reativa o mesmo registro (o e-mail é único)
-  const deleted = await findDeletedAdminByEmail(email);
-  if (deleted) {
-    const restored = await restoreAdmin(deleted.id, data);
-    if (restored) return right(toListItem(restored));
-  }
-  const admin = await createAdmin({ email, ...data });
+  });
   return right(toListItem(admin));
 };
 
 /**
- * Exclusão lógica de um sensei (só admin). Ele perde o acesso na hora, sai das
- * listas e dos dojos (que ficam com o presidente); o nome dele continua em
- * "analisado por" nos cadastros que decidiu. Cadastrar o mesmo e-mail de novo
- * reativa o acesso. Admins não são apagados por aqui, nem a si mesmo.
+ * Remove um sensei (só admin), apagando CPF, telefone, foto e e-mail de forma
+ * irreversível. O nome fica, só para o "Analisado por X" dos cadastros que ele
+ * decidiu. Ele perde o acesso na hora e sai dos dojos (que ficam com o
+ * presidente). Admins não são removidos por aqui, nem a si mesmo.
  */
 export const deleteAdminAsAdmin = async (input: {
   adminId: string;
@@ -200,7 +196,24 @@ export const deleteAdminAsAdmin = async (input: {
   if (member.role !== 'sensei') {
     return left({ reason: 'Only senseis can be deleted', statusCode: 422 });
   }
-  await softDeleteAdmin(member.id);
+  const removed = await anonymizeAdmin(member.id);
+  if (!removed) {
+    return left({ reason: 'Administrator not found', statusCode: 404 });
+  }
+
+  // Foto no S3: se falhar, o arquivo fica sem dono (a pasta senseis/ não tem
+  // limpeza automática) — melhor avisar no log do que falhar a remoção
+  const bucket = process.env.PROFILE_BUCKET_NAME ?? '';
+  const key = removed.photoUrl
+    ? photoKeyFromUrl(removed.photoUrl, bucket)
+    : null;
+  if (key && bucket) {
+    try {
+      await deleteObject(key, bucket);
+    } catch {
+      console.warn('[admin-team] foto do sensei removido não foi apagada');
+    }
+  }
   return right({ message: 'Deleted' });
 };
 

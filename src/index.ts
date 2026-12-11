@@ -23,6 +23,7 @@ import { getMe } from './handlers/get-me';
 import { validateCard } from './handlers/validate-card';
 import { mercadoPagoReturn } from './handlers/mercado-pago-return';
 import { listUsers } from './handlers/list-users';
+import { removeUser } from './handlers/remove-user';
 import { setCardStatus } from './handlers/set-card-status';
 import { isDailyCleanupEvent, runDailyCleanup } from './handlers/daily-cleanup';
 import {
@@ -78,6 +79,7 @@ export const handler = async (
     POST: {
       '/api/v1/admins/approve': approveUser,
       '/api/v1/admins/users/card-status': setCardStatus,
+      '/api/v1/admins/users/delete': removeUser,
       '/api/v1/admins/dojos': createDojo,
       '/api/v1/admins/dojos/update': updateDojo,
       '/api/v1/admins/dojos/delete': deleteDojo,

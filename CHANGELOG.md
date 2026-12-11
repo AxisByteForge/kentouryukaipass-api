@@ -16,8 +16,11 @@ partir do histórico do Git; as datas são as dos commits correspondentes.
   mantém o vínculo dos praticantes; matriz não pode ser apagada. O nome só é único entre dojos ativos.
   Migration `0009_dojo_address_soft_delete`.
 - **Graduação travada para o aluno** depois da primeira aprovação (`create-profile` → 422).
-- **Exclusão lógica de sensei** (`admins.deleted_at`, migration `0011_admin_soft_delete`,
-  `POST /admins/team/delete`): perde o acesso na hora e sai dos dojos; mesmo e-mail reativa o registro.
+- **Remoção com anonimização** de sensei (`admins.deleted_at`, migration `0011_admin_soft_delete`,
+  `POST /admins/team/delete`) e de praticante (`users.deleted_at`, migration `0012_user_removal`,
+  `POST /admins/users/delete`, só presidente): apaga CPF, telefone, e-mail, foto e documento (inclusive no
+  S3) de forma irreversível; o sensei mantém o nome ("Analisado por"), o aluno vira "Removido" e guarda só
+  cardId, pagamento e dojo/faixa. O QR Code antigo mostra "cancelada" sem dados pessoais.
 - **Foto do sensei** (`admins.photo_url`, migration `0010_sensei_photo`, `POST /admins/team/photo`): só no
   painel de senseis, para o presidente reconhecer cada um. Pasta `senseis/` do bucket de fotos.
 

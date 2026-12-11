@@ -85,6 +85,13 @@
       "when": 1796961256777,
       "tag": "0011_admin_soft_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796962109711,
+      "tag": "0012_user_removal",
+      "breakpoints": true
     }
   ]
 }

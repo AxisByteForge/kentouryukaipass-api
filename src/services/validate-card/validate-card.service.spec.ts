@@ -154,4 +154,24 @@ describe('ValidateCard Service', () => {
       expect(serialized).not.toContain('11999999999');
     }
   });
+
+  it('aluno removido: QR Code mostra "cancelada" sem nenhum dado pessoal', async () => {
+    vi.mocked(findUserByCardId).mockResolvedValue({
+      ...baseUser,
+      name: 'Removido',
+      lastName: '',
+      status: 'revoked',
+      deletedAt: '2026-12-12T00:00:00.000Z'
+    });
+    const result = await validateCard({ cardId: 'KTY-2026-abc' });
+    expect(result.isRight()).toBe(true);
+    if (result.isRight()) {
+      expect(result.value.isValid).toBe(false);
+      expect(result.value.reason).toBe('revoked');
+      expect(result.value.name).toBe('');
+      expect(result.value.photoUrl).toBeUndefined();
+      expect(result.value.dojo).toBeUndefined();
+      expect(result.value.city).toBeUndefined();
+    }
+  });
 });

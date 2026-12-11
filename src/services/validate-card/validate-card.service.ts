@@ -18,6 +18,19 @@ export const validateCard = async (
     });
   }
 
+  // Praticante removido: só diz que a carteirinha foi cancelada, sem nenhum
+  // dado dele (foi tudo apagado, e o nome já é "Removido")
+  if (user.deletedAt) {
+    return right({
+      cardId: input.cardId,
+      isValid: false,
+      reason: 'revoked',
+      name: '',
+      lastName: '',
+      checkedAt: new Date().toISOString()
+    });
+  }
+
   const validity = getCardValidity(user);
 
   return right({

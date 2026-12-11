@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 import { db } from '@/shared/lib/db';
 import {
   ADMIN_ROLES,
@@ -6,7 +6,7 @@ import {
   type AdminScope
 } from '@/shared/utils/adminScope';
 
-import { Admin, admins, dojoSenseis, users } from '../../schemas';
+import { Admin, admins, authTokens, dojoSenseis, users } from '../../schemas';
 import { findDojoIdsBySensei } from '../dojos/dojos-db.service';
 import { AdminsDbData } from './admins-db.interface';
 
@@ -146,48 +146,35 @@ export const updateUserStatus = async (
     .where(eq(users.id, id));
 };
 
-/** Acesso apagado com esse e-mail (para reativar em vez de duplicar). */
-export const findDeletedAdminByEmail = async (
-  email: string
-): Promise<AdminsDbData | null> => {
-  const [row] = await db
-    .select()
-    .from(admins)
-    .where(and(eq(admins.email, email), sql`${admins.deletedAt} is not null`))
-    .limit(1);
-  return row ? userDbData(row) : null;
-};
-
-/** Reativa um acesso apagado, já com os dados novos. */
-export const restoreAdmin = async (
-  id: string,
-  data: {
-    name: string;
-    lastName: string;
-    cpf: string;
-    phone: string;
-    role: AdminRole;
-    photoUrl?: string;
-  }
-): Promise<AdminsDbData | null> => {
-  const [row] = await db
-    .update(admins)
-    .set({ ...data, deletedAt: null })
-    .where(eq(admins.id, id))
-    .returning();
-  return row ? userDbData(row) : null;
-};
-
 /**
- * Exclusão lógica: marca como apagado e solta o sensei dos dojos (eles ficam
- * com o presidente). O registro permanece para o histórico de revisões.
+ * Remove o sensei apagando os dados pessoais (anonimização, irreversível):
+ * CPF, telefone, foto e e-mail. O **nome fica**, só para o "Analisado por X"
+ * dos cadastros que ele decidiu. Marca como apagado (perde o acesso na hora) e
+ * solta o sensei dos dojos (que ficam com o presidente). Devolve a foto que
+ * existia, para o service apagar o arquivo no S3.
  */
-export const softDeleteAdmin = async (id: string): Promise<void> => {
-  await db.transaction(async (tx) => {
+export const anonymizeAdmin = async (
+  id: string
+): Promise<{ photoUrl?: string } | null> =>
+  db.transaction(async (tx) => {
+    const [current] = await tx
+      .select({ photoUrl: admins.photoUrl })
+      .from(admins)
+      .where(and(eq(admins.id, id), active))
+      .limit(1);
+    if (!current) return null;
+
     await tx
       .update(admins)
-      .set({ deletedAt: new Date() })
-      .where(and(eq(admins.id, id), active));
+      .set({
+        email: `removido-${id}@removido.invalid`,
+        cpf: null,
+        phone: null,
+        photoUrl: null,
+        deletedAt: new Date()
+      })
+      .where(eq(admins.id, id));
     await tx.delete(dojoSenseis).where(eq(dojoSenseis.adminId, id));
+    await tx.delete(authTokens).where(eq(authTokens.adminId, id));
+    return { photoUrl: current.photoUrl ?? undefined };
   });
-};

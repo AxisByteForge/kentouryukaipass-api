@@ -43,7 +43,8 @@ sem detalhes internos.
 | POST | `/api/v1/admins/team` | **só admin** |
 | POST | `/api/v1/admins/team/update` | **só admin** |
 | POST | `/api/v1/admins/team/photo` | **só admin** (URL de envio da foto do sensei) |
-| POST | `/api/v1/admins/team/delete` | **só admin** (exclusão lógica de sensei) |
+| POST | `/api/v1/admins/team/delete` | **só admin** (remove o sensei: anonimiza) |
+| POST | `/api/v1/admins/users/delete` | **só admin** (remove o praticante: anonimiza) |
 | POST | `/api/v1/mercado-pago/webhook` | Mercado Pago (assinatura `x-signature`) |
 | GET | `/api/v1/mercado-pago/return` | pública (retorno do checkout → site) |
 | GET | `/api/v1/cards/validate` | pública (QR Code da carteirinha) |
@@ -291,6 +292,24 @@ Respostas:
 
 - `200` → `{ "message": "Card cancelled", "status": "revoked" }` · `400` · `403` sensei · `404` · `409`
 
+### POST `/api/v1/admins/users/delete` — só admin
+
+```json
+{ "userId": "uuid" }
+```
+
+Remove um praticante **apagando os dados pessoais, de forma irreversível** (anonimização): nome (vira
+`Removido`), e-mail (`removido-<id>@removido.invalid`, então a pessoa pode se cadastrar de novo), CPF,
+telefone, nascimento, cidade, sensei, motivos de recusa, códigos de login e a **foto e o documento no S3**.
+Ficam o `cardId`, dojo e faixa, quem revisou e o **registro de pagamento** (obrigação contábil). A conta
+passa a `revoked` e some das listas, do login e da edição. `GET /cards/validate` de um QR Code antigo
+responde `isValid: false`, `reason: "revoked"` **sem nenhum dado pessoal**.
+
+Só o admin (presidente); sensei recebe `403`. Se apagar o arquivo no S3 falhar, a remoção vale mesmo assim
+e a limpeza diária remove o arquivo órfão em até 24h.
+
+- `200` → `{ "message": "Removed" }` · `400` · `403` sensei · `404` não existe ou já foi removido
+
 ### GET `/api/v1/admins/dojos` — só admin
 
 - `200` → `{ "dojos": [{ "id", "name", "city", "isHeadquarters", "zipCode", "street", "number", "complement", "neighborhood", "senseis": [{ "id", "name" }], "practitioners": 12 }] }`
@@ -375,12 +394,13 @@ E-mail e papel não mudam por aqui. `photoUrl` é opcional: ausente mantém a fo
 { "memberId": "uuid" }
 ```
 
-Exclusão **lógica** de um sensei (`admins.deleted_at`): ele perde o acesso na hora (login e token deixam de
-valer), some das listas e é solto dos dojos (que ficam com o presidente). O nome dele continua em "analisado
-por" nos cadastros que decidiu. Cadastrar o mesmo e-mail de novo (`POST /admins/team`) **reativa** o
-registro. Só senseis são apagados (admin não), e ninguém apaga a si mesmo.
+Remove um sensei **apagando os dados pessoais, de forma irreversível** (anonimização): CPF, telefone, foto
+(também apagada do S3) e e-mail (vira `removido-<id>@removido.invalid`). O **nome fica**, só para o
+"Analisado por X" dos cadastros que ele decidiu. Ele perde o acesso na hora (login, refresh e token),
+some das listas e é solto dos dojos (que ficam com o presidente). O mesmo e-mail pode ser cadastrado de
+novo, mas como um acesso novo. Só senseis são removidos (admin não), e ninguém remove a si mesmo.
 
-- `200` → `{ "message": "Deleted" }` · `400` · `403` sensei · `404` não existe ou já foi apagado ·
+- `200` → `{ "message": "Deleted" }` · `400` · `403` sensei · `404` não existe ou já foi removido ·
   `422` `Only senseis can be deleted` / `You cannot delete yourself`
 
 ### POST `/api/v1/admins/team/photo` — só admin
