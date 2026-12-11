@@ -40,6 +40,11 @@ const dojo = (id: string) => ({
   name: `Dojo ${id}`,
   city: 'São Paulo/SP',
   isHeadquarters: false,
+  zipCode: null,
+  street: null,
+  number: null,
+  complement: null,
+  neighborhood: null,
   senseis: []
 });
 

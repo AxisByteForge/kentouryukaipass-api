@@ -8,6 +8,15 @@ partir do histórico do Git; as datas são as dos commits correspondentes.
 
 ## [Não publicado]
 
+### 2026-12-11 — Endereço e exclusão lógica de dojos, graduação travada
+
+- **Endereço completo do dojo** (`zip_code`, `street`, `number`, `complement`, `neighborhood`; cidade/UF
+  segue em `city`). Obrigatório ao criar; os dojos antigos ficam com `null` até serem editados.
+- **Exclusão lógica de dojos** (`deleted_at`, `POST /admins/dojos/delete`): some das listas e do cadastro,
+  mantém o vínculo dos praticantes; matriz não pode ser apagada. O nome só é único entre dojos ativos.
+  Migration `0009_dojo_address_soft_delete`.
+- **Graduação travada para o aluno** depois da primeira aprovação (`create-profile` → 422).
+
 ### 2026-12-07 — Dojos, senseis e documento
 
 - **Dojos cadastrados** (`dojos`) e escolha por `dojoId` no perfil; `GET /api/v1/dojos` público.

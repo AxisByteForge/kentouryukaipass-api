@@ -115,7 +115,9 @@ dojoId        uuid → dojos.id (SET NULL) createdAt
 dojo          nome impresso do dojo
 rank, sensei, photoUrl                  dojos
 documentKey   chave do RG/CNH pendente  ──────────────────────────
-documentVerifiedAt                      id, name UNIQUE, city, isHeadquarters
+documentVerifiedAt                      id, name UNIQUE*, city, isHeadquarters
+zipCode, street, number, complement, neighborhood
+deletedAt (exclusão lógica)
 cardId        varchar UNIQUE
 paymentDetails jsonb                    dojo_senseis   (N:N, PK composta)
 status        pending | approved |      ──────────────────────────
@@ -139,7 +141,7 @@ createdAt  timestamp
 
 Índices: `users_email_idx` (único), `users_card_id_idx` (único), `users_status_idx`,
 `users_dojo_id_idx`, `users_created_at_idx`, `admins_email_idx` (único), `admins_created_at_idx`,
-`dojos_name_idx` (único), `dojo_senseis_admin_idx`.
+`dojos_name_idx` (único só entre dojos ativos: `WHERE deleted_at IS NULL`), `dojo_senseis_admin_idx`.
 
 Migrations em `drizzle/migrations/` (0000–0008). A tabela de controle do Drizzle em produção está
 vazia; as migrations recentes foram aplicadas à mão — ver `CLAUDE.md` e `docs/TASKS.md`.

@@ -111,6 +111,62 @@ describe('CreateProfile Service', () => {
     });
   });
 
+  describe('Rank lock', () => {
+    const body = {
+      birthDate: '1990-01-01',
+      city: 'São Paulo/SP',
+      cpf: '12345678900',
+      dojo: 'Dojo',
+      rank: 'verde',
+      sensei: 'Sensei',
+      phone: '11999999999'
+    };
+
+    it('blocks an approved student from changing the rank (422)', async () => {
+      vi.mocked(findUserById).mockResolvedValue({
+        ...mockUser,
+        rank: 'Amarela'
+      });
+      vi.mocked(normalizeRank).mockImplementation((rank) =>
+        rank === 'verde' ? 'Verde' : 'Amarela'
+      );
+      const result = await createProfile({ id: 'user-123', body });
+      expect(result.isLeft()).toBe(true);
+      if (result.isLeft()) expect(result.value.statusCode).toBe(422);
+      expect(updateUser).not.toHaveBeenCalled();
+    });
+
+    it('still blocks after the profile went back to pending (already approved once)', async () => {
+      vi.mocked(findUserById).mockResolvedValue({
+        ...mockUser,
+        status: 'pending',
+        rank: 'Amarela'
+      });
+      vi.mocked(normalizeRank).mockImplementation((rank) =>
+        rank === 'verde' ? 'Verde' : 'Amarela'
+      );
+      const result = await createProfile({ id: 'user-123', body });
+      expect(result.isLeft()).toBe(true);
+      expect(updateUser).not.toHaveBeenCalled();
+    });
+
+    it('lets a never-approved student fix the rank', async () => {
+      vi.mocked(findUserById).mockResolvedValue({
+        ...mockUser,
+        status: 'pending',
+        documentVerifiedAt: null,
+        rank: 'Amarela'
+      });
+      vi.mocked(normalizeRank).mockImplementation((rank) =>
+        rank === 'verde' ? 'Verde' : 'Amarela'
+      );
+      vi.mocked(updateUser).mockResolvedValue();
+      const result = await createProfile({ id: 'user-123', body });
+      // Pode falhar por outro motivo (ex.: documento), mas não pela graduação
+      if (result.isLeft()) expect(result.value.reason).not.toMatch(/rank/i);
+    });
+  });
+
   describe('Profile Creation', () => {
     it('should successfully create user profile', async () => {
       vi.mocked(findUserById).mockResolvedValue(mockUser);

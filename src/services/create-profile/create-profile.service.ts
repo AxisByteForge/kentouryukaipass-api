@@ -85,6 +85,20 @@ export const createProfile = async (
   }
 
   const normalizedRank = normalizeRank(input.body.rank);
+
+  // Graduação: o aluno escolhe no primeiro cadastro (e pode corrigir enquanto
+  // não foi aprovado). Depois da primeira aprovação só a federação muda — a
+  // faixa define o valor da anuidade e vem impressa na carteirinha.
+  const wasApproved =
+    Boolean(user.documentVerifiedAt) ||
+    user.status === 'approved' ||
+    user.status === 'revoked';
+  if (wasApproved && user.rank && normalizedRank !== normalizeRank(user.rank)) {
+    return left({
+      reason: 'Rank can only be changed by an administrator',
+      statusCode: 422
+    });
+  }
   // Keep the existing cardId: it is printed on the card's QR code, so changing
   // it on every profile update would invalidate cards already issued.
   const cardId = user.cardId || generateCardId();

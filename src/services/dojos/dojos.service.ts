@@ -5,6 +5,7 @@ import {
   findDojoById,
   findDojoByName,
   listDojos,
+  softDeleteDojo,
   updateDojo
 } from '@/infra/database/repository/dojos/dojos-db.service';
 import { requireAdminRole } from '@/services/admin-scope/admin-scope.service';
@@ -56,12 +57,34 @@ const checkSenseis = async (
   return right(unique);
 };
 
-export const createDojoAsAdmin = async (input: {
-  adminId: string;
-  name: string;
-  city: string;
-  senseiIds?: string[];
-}): Promise<Either<Failure, DojoDbData>> => {
+/** Endereço como chega do handler: CEP só dígitos; complemento opcional. */
+export interface DojoAddressInput {
+  zipCode?: string;
+  street?: string;
+  number?: string;
+  complement?: string;
+  neighborhood?: string;
+}
+
+/** Complemento vazio vira nulo (apaga o que havia); ausente não muda nada. */
+const addressFields = (input: DojoAddressInput) => ({
+  zipCode: input.zipCode,
+  street: input.street,
+  number: input.number,
+  neighborhood: input.neighborhood,
+  complement:
+    input.complement === undefined ? undefined : input.complement || null
+});
+
+export const createDojoAsAdmin = async (
+  input: {
+    adminId: string;
+    name: string;
+    city: string;
+    senseiIds?: string[];
+  } & Required<Omit<DojoAddressInput, 'complement'>> &
+    Pick<DojoAddressInput, 'complement'>
+): Promise<Either<Failure, DojoDbData>> => {
   const allowed = await requireAdminRole(input.adminId);
   if (allowed.isLeft()) return left(allowed.value);
 
@@ -77,18 +100,21 @@ export const createDojoAsAdmin = async (input: {
   const id = await createDojo({
     name: input.name,
     city: input.city,
-    senseiIds: senseis.value
+    senseiIds: senseis.value,
+    ...addressFields(input)
   });
   return right((await findDojoById(id)) as DojoDbData);
 };
 
-export const updateDojoAsAdmin = async (input: {
-  adminId: string;
-  dojoId: string;
-  name?: string;
-  city?: string;
-  senseiIds?: string[];
-}): Promise<Either<Failure, DojoDbData>> => {
+export const updateDojoAsAdmin = async (
+  input: {
+    adminId: string;
+    dojoId: string;
+    name?: string;
+    city?: string;
+    senseiIds?: string[];
+  } & DojoAddressInput
+): Promise<Either<Failure, DojoDbData>> => {
   const allowed = await requireAdminRole(input.adminId);
   if (allowed.isLeft()) return left(allowed.value);
 
@@ -110,9 +136,35 @@ export const updateDojoAsAdmin = async (input: {
   await updateDojo(input.dojoId, {
     name: input.name,
     city: input.city,
-    senseiIds: senseis.value
+    senseiIds: senseis.value,
+    ...addressFields(input)
   });
   return right((await findDojoById(input.dojoId)) as DojoDbData);
+};
+
+/**
+ * Exclusão lógica (só admin). Os praticantes continuam apontando para o dojo,
+ * com o nome já impresso na carteirinha, mas ele some das listas e deixa de
+ * valer: na próxima vez que salvarem o perfil precisam escolher outro dojo.
+ * A matriz não pode ser apagada.
+ */
+export const deleteDojoAsAdmin = async (input: {
+  adminId: string;
+  dojoId: string;
+}): Promise<Either<Failure, { message: string }>> => {
+  const allowed = await requireAdminRole(input.adminId);
+  if (allowed.isLeft()) return left(allowed.value);
+
+  const dojo = await findDojoById(input.dojoId);
+  if (!dojo) return left({ reason: 'Dojo not found', statusCode: 404 });
+  if (dojo.isHeadquarters) {
+    return left({
+      reason: 'The headquarters dojo cannot be deleted',
+      statusCode: 422
+    });
+  }
+  await softDeleteDojo(dojo.id);
+  return right({ message: 'Deleted' });
 };
 
 /** Lista completa (com senseis e nº de praticantes): só admin. */

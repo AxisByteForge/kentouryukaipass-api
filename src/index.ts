@@ -27,6 +27,7 @@ import { setCardStatus } from './handlers/set-card-status';
 import { isDailyCleanupEvent, runDailyCleanup } from './handlers/daily-cleanup';
 import {
   createDojo,
+  deleteDojo,
   listDojosAdmin,
   listDojosPublic,
   updateDojo
@@ -77,6 +78,7 @@ export const handler = async (
       '/api/v1/admins/users/card-status': setCardStatus,
       '/api/v1/admins/dojos': createDojo,
       '/api/v1/admins/dojos/update': updateDojo,
+      '/api/v1/admins/dojos/delete': deleteDojo,
       '/api/v1/admins/team': createAdminMember,
       '/api/v1/admins/team/update': updateAdminMember,
       '/api/v1/users/signup': createUser,

@@ -68,6 +68,12 @@ identifica sua carteirinha do ano.
 - Só senseis são vinculados a dojos (o admin já vê todos). Dojo sem sensei aparece como
   "Cuidado pelo presidente Jeovaldo Pereira Barreto" e os alunos ficam com os admins.
 - Aluno que troca de dojo volta para análise, agora do sensei do dojo novo.
+- O dojo tem **endereço completo** (CEP, rua, número, complemento, bairro, cidade/UF). Ao escolher
+  a cidade no perfil, o aluno só vê os dojos daquela cidade.
+- O admin pode **apagar** um dojo (exclusão lógica): ele some das listas, mas os alunos mantêm o
+  nome impresso e precisam escolher outro dojo ao salvar o perfil. A matriz não pode ser apagada.
+- **Graduação:** o aluno escolhe no primeiro cadastro (e corrige enquanto não foi aprovado). Depois
+  da primeira aprovação ele não muda mais a faixa (define a anuidade e sai na carteirinha).
 - O admin filtra por dojo, faixa, situação da carteirinha (válida, vencida, sem pagamento)
   e vê quem aprovou cada cadastro.
 

@@ -1,4 +1,4 @@
-import { asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from '@/shared/lib/db';
 
 import { admins, dojoSenseis, dojos, users } from '../../schemas';
@@ -8,7 +8,17 @@ export interface DojoSensei {
   name: string;
 }
 
-export interface DojoDbData {
+/** Endereço completo do dojo (a cidade/UF fica em `city`). */
+export interface DojoAddress {
+  /** CEP, só dígitos */
+  zipCode: string | null;
+  street: string | null;
+  number: string | null;
+  complement: string | null;
+  neighborhood: string | null;
+}
+
+export interface DojoDbData extends DojoAddress {
   id: string;
   name: string;
   city: string;
@@ -23,10 +33,18 @@ const select = {
   id: dojos.id,
   name: dojos.name,
   city: dojos.city,
-  isHeadquarters: dojos.isHeadquarters
+  isHeadquarters: dojos.isHeadquarters,
+  zipCode: dojos.zipCode,
+  street: dojos.street,
+  number: dojos.number,
+  complement: dojos.complement,
+  neighborhood: dojos.neighborhood
 };
 
-type Row = {
+/** Dojo apagado (exclusão lógica) não aparece em nenhuma consulta. */
+const active = isNull(dojos.deletedAt);
+
+type Row = DojoAddress & {
   id: string;
   name: string;
   city: string;
@@ -65,6 +83,11 @@ const withSenseis = async (rows: Row[]): Promise<DojoDbData[]> => {
     name: row.name,
     city: row.city,
     isHeadquarters: row.isHeadquarters,
+    zipCode: row.zipCode,
+    street: row.street,
+    number: row.number,
+    complement: row.complement,
+    neighborhood: row.neighborhood,
     senseis: senseis.get(row.id) ?? [],
     practitioners: row.practitioners
   }));
@@ -84,6 +107,7 @@ export const listDojos = async (): Promise<DojoDbData[]> => {
     })
     .from(dojos)
     .leftJoin(practitioners, eq(practitioners.dojoId, dojos.id))
+    .where(active)
     .orderBy(desc(dojos.isHeadquarters), asc(dojos.name));
   return withSenseis(rows);
 };
@@ -92,7 +116,7 @@ export const findDojoById = async (id: string): Promise<DojoDbData | null> => {
   const rows = await db
     .select(select)
     .from(dojos)
-    .where(eq(dojos.id, id))
+    .where(and(eq(dojos.id, id), active))
     .limit(1);
   const [dojo] = await withSenseis(rows);
   return dojo ?? null;
@@ -105,7 +129,7 @@ export const findDojoByName = async (
   const rows = await db
     .select(select)
     .from(dojos)
-    .where(sql`lower(${dojos.name}) = lower(${name.trim()})`)
+    .where(and(sql`lower(${dojos.name}) = lower(${name.trim()})`, active))
     .limit(1);
   const [dojo] = await withSenseis(rows);
   return dojo ?? null;
@@ -118,19 +142,30 @@ export const findDojoIdsBySensei = async (
   const rows = await db
     .select({ id: dojoSenseis.dojoId })
     .from(dojoSenseis)
-    .where(eq(dojoSenseis.adminId, adminId));
+    .innerJoin(dojos, eq(dojos.id, dojoSenseis.dojoId))
+    .where(and(eq(dojoSenseis.adminId, adminId), active));
   return rows.map((row) => row.id);
 };
 
-export const createDojo = async (data: {
-  name: string;
-  city: string;
-  senseiIds?: string[];
-}): Promise<string> =>
+export const createDojo = async (
+  data: {
+    name: string;
+    city: string;
+    senseiIds?: string[];
+  } & Partial<DojoAddress>
+): Promise<string> =>
   db.transaction(async (tx) => {
     const [row] = await tx
       .insert(dojos)
-      .values({ name: data.name, city: data.city })
+      .values({
+        name: data.name,
+        city: data.city,
+        zipCode: data.zipCode,
+        street: data.street,
+        number: data.number,
+        complement: data.complement,
+        neighborhood: data.neighborhood
+      })
       .returning({ id: dojos.id });
     if (data.senseiIds?.length) {
       await tx
@@ -151,12 +186,21 @@ export const updateDojo = async (
     name?: string;
     city?: string;
     senseiIds?: string[];
-  }
+  } & Partial<DojoAddress>
 ): Promise<void> => {
   await db.transaction(async (tx) => {
     await tx
       .update(dojos)
-      .set({ name: data.name, city: data.city, updatedAt: new Date() })
+      .set({
+        name: data.name,
+        city: data.city,
+        zipCode: data.zipCode,
+        street: data.street,
+        number: data.number,
+        complement: data.complement,
+        neighborhood: data.neighborhood,
+        updatedAt: new Date()
+      })
       .where(eq(dojos.id, id));
     if (data.name !== undefined) {
       await tx
@@ -173,4 +217,15 @@ export const updateDojo = async (
       }
     }
   });
+};
+
+/**
+ * Exclusão lógica: o dojo some das listas e deixa de valer para cadastro, mas
+ * o registro (e o vínculo dos praticantes) fica.
+ */
+export const softDeleteDojo = async (id: string): Promise<void> => {
+  await db
+    .update(dojos)
+    .set({ deletedAt: new Date(), updatedAt: new Date() })
+    .where(and(eq(dojos.id, id), active));
 };

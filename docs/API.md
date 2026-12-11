@@ -38,6 +38,7 @@ sem detalhes internos.
 | GET | `/api/v1/admins/dojos` | **só admin** |
 | POST | `/api/v1/admins/dojos` | **só admin** |
 | POST | `/api/v1/admins/dojos/update` | **só admin** |
+| POST | `/api/v1/admins/dojos/delete` | **só admin** (exclusão lógica) |
 | GET | `/api/v1/admins/team` | **só admin** |
 | POST | `/api/v1/admins/team` | **só admin** |
 | POST | `/api/v1/admins/team/update` | **só admin** |
@@ -157,7 +158,13 @@ Respostas:
 - `400` validação, CPF inválido, chave de documento inválida ou upload não encontrado no S3
 - `401` token inválido · `404` usuário não encontrado · `409` CPF já está em outra conta
 - `422` `Choose a dojo from the list` (dojo inexistente) ou
-  `Identity document (RG or CNH with CPF) is required`
+  `Identity document (RG or CNH with CPF) is required` ou
+  `Rank can only be changed by an administrator` (veja abaixo)
+
+**Graduação travada:** o aluno escolhe a `rank` no primeiro cadastro e pode corrigi-la enquanto nunca
+foi aprovado. Depois da primeira aprovação (`documentVerifiedAt`, ou status `approved`/`revoked`) mandar
+outra `rank` responde `422`: a faixa define a anuidade e vem impressa na carteirinha. Voltar para
+`pending` por outra alteração não destrava. Hoje não existe tela/rota para o admin trocar a faixa.
 
 Status depois de salvar:
 
@@ -284,28 +291,52 @@ Respostas:
 
 ### GET `/api/v1/admins/dojos` — só admin
 
-- `200` → `{ "dojos": [{ "id", "name", "city", "isHeadquarters", "senseis": [{ "id", "name" }], "practitioners": 12 }] }`
+- `200` → `{ "dojos": [{ "id", "name", "city", "isHeadquarters", "zipCode", "street", "number", "complement", "neighborhood", "senseis": [{ "id", "name" }], "practitioners": 12 }] }`
+- Dojos apagados (exclusão lógica) não aparecem. Os campos de endereço vêm `null` nos dojos criados
+  antes de existir endereço.
 
 ### POST `/api/v1/admins/dojos` — só admin
 
 ```json
-{ "name": "Dojo Centro", "city": "Taubaté/SP", "senseiIds": ["uuid-do-sensei"] }
+{
+  "name": "Dojo Centro", "city": "Taubaté/SP", "senseiIds": ["uuid-do-sensei"],
+  "zipCode": "12010-000", "street": "Rua das Flores", "number": "45",
+  "complement": "Sala 2", "neighborhood": "Centro"
+}
 ```
 
+- Endereço completo obrigatório (`complement` é opcional). `zipCode` aceita com ou sem hífen e é
+  guardado só com os 8 dígitos; a cidade/UF fica em `city`.
 - `201` → o dojo (mesmo formato da lista)
-- `404` sensei não encontrado · `409` já existe dojo com esse nome · `422` `Only senseis can be
-  assigned to a dojo` (admin já vê todos)
+- `400` validação (ex.: CEP sem 8 dígitos) · `404` sensei não encontrado · `409` já existe dojo ativo
+  com esse nome · `422` `Only senseis can be assigned to a dojo` (admin já vê todos)
 
 ### POST `/api/v1/admins/dojos/update` — só admin
 
 ```json
-{ "dojoId": "uuid", "name": "Novo nome", "city": "Taubaté/SP", "senseiIds": [] }
+{ "dojoId": "uuid", "name": "Novo nome", "city": "Taubaté/SP", "senseiIds": [], "street": "Rua Nova" }
 ```
 
-Campos opcionais. `senseiIds` informado **substitui a lista inteira** (`[]` tira todos; o dojo fica
-com o admin). Renomear atualiza o nome impresso de todos os alunos do dojo.
+Campos opcionais (inclusive os do endereço; o que não vier não muda). `senseiIds` informado
+**substitui a lista inteira** (`[]` tira todos; o dojo fica com o admin). `complement: ""` apaga o
+complemento. Renomear atualiza o nome impresso de todos os alunos do dojo.
 
 - `200` → o dojo · `404` dojo ou sensei não encontrado · `409` nome repetido · `422` admin na lista
+
+### POST `/api/v1/admins/dojos/delete` — só admin
+
+```json
+{ "dojoId": "uuid" }
+```
+
+Exclusão **lógica** (`deleted_at`): o dojo some da lista pública, das listas do admin e do escopo dos
+senseis, e deixa de valer para cadastro. Os praticantes continuam apontando para ele (o nome já está
+impresso na carteirinha) e, na próxima vez que salvarem o perfil, precisam escolher outro dojo
+(`422 Choose a dojo from the list`). O nome pode ser reutilizado por um dojo novo. A matriz não pode ser
+apagada.
+
+- `200` → `{ "message": "Deleted" }` · `400` · `403` sensei · `404` dojo não existe ou já foi apagado ·
+  `422` `The headquarters dojo cannot be deleted`
 
 ### GET `/api/v1/admins/team` — só admin
 

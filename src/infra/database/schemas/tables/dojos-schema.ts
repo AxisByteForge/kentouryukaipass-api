@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
   boolean,
   index,
@@ -21,6 +22,16 @@ export const dojos = pgTable(
     name: varchar('name', { length: 255 }).notNull(),
     city: varchar('city', { length: 255 }).notNull(),
     isHeadquarters: boolean('is_headquarters').notNull().default(false),
+    // Endereço completo (a cidade/UF fica em `city`). Nulos nos dojos
+    // cadastrados antes de existir o endereço.
+    zipCode: varchar('zip_code', { length: 8 }),
+    street: varchar('street', { length: 255 }),
+    number: varchar('number', { length: 20 }),
+    complement: varchar('complement', { length: 255 }),
+    neighborhood: varchar('neighborhood', { length: 255 }),
+    // Exclusão lógica: dojo apagado some das listas e do cadastro, mas o
+    // registro fica (praticantes antigos ainda apontam para ele).
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -28,7 +39,12 @@ export const dojos = pgTable(
       .notNull()
       .defaultNow()
   },
-  (table) => [uniqueIndex('dojos_name_idx').on(table.name)]
+  (table) => [
+    // O nome é único só entre os dojos ativos: o de um dojo apagado pode voltar
+    uniqueIndex('dojos_name_idx')
+      .on(table.name)
+      .where(sql`${table.deletedAt} is null`)
+  ]
 );
 
 // Senseis responsáveis por cada dojo. Um dojo pode ter vários senseis e um
