@@ -19,6 +19,9 @@ export const admins = pgTable(
     // Permissão: 'admin' vê e decide tudo; 'sensei' só os praticantes
     // dos dojos em que é responsável (ver ADMIN_ROLES em adminScope.ts)
     role: varchar('role', { length: 20 }).notNull().default('sensei'),
+    // Foto do sensei (só aparece no painel do admin). Bucket público de fotos,
+    // pasta `senseis/`.
+    photoUrl: varchar('photo_url', { length: 512 }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow()

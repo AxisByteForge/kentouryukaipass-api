@@ -111,6 +111,7 @@ email         varchar UNIQUE            email      varchar UNIQUE
 name, lastName                          name, lastName
 cpf, phone    (só dígitos)              cpf, phone (só dígitos; obrigatórios p/ sensei novo)
 birthDate, city                         role       'admin' | 'sensei'  ('president' legado = admin)
+                                        photoUrl   foto do sensei (painel do admin)
 dojoId        uuid → dojos.id (SET NULL) createdAt
 dojo          nome impresso do dojo
 rank, sensei, photoUrl                  dojos

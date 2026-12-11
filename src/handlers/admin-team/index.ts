@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import {
   createAdminAsAdmin,
+  createSenseiPhotoUpload,
   getAdminMe,
   listAdminsAsAdmin,
+  senseiPhotoUrlPrefix,
   updateAdminAsAdmin
 } from '@/services/admin-team/admin-team.service';
 import { ADMIN_ROLES } from '@/shared/utils/adminScope';
@@ -31,13 +33,28 @@ const phone = z
     message: 'Invalid phone'
   });
 
+// Só URLs da pasta `senseis/` do bucket de fotos (as que a própria API assinou)
+const photoUrl = z
+  .string()
+  .trim()
+  .max(512)
+  .refine(
+    (value) =>
+      value.startsWith(
+        senseiPhotoUrlPrefix(process.env.PROFILE_BUCKET_NAME as string)
+      ),
+    { message: 'Invalid photo URL' }
+  )
+  .optional();
+
 const createSchema = z.object({
   email: z.string().trim().email().max(255),
   name,
   lastName,
   cpf,
   phone,
-  role: z.enum(ADMIN_ROLES).default('sensei')
+  role: z.enum(ADMIN_ROLES).default('sensei'),
+  photoUrl
 });
 
 const updateSchema = z.object({
@@ -45,7 +62,8 @@ const updateSchema = z.object({
   name,
   lastName,
   cpf,
-  phone
+  phone,
+  photoUrl
 });
 
 export const createAdminMember = adminHandler(async (event, adminId) => {
@@ -57,3 +75,8 @@ export const updateAdminMember = adminHandler(async (event, adminId) => {
   const body = updateSchema.parse(JSON.parse(event.body || '{}'));
   return updateAdminAsAdmin({ ...body, adminId });
 });
+
+export const senseiPhotoUpload = adminHandler(
+  async (_event, adminId) => createSenseiPhotoUpload(adminId),
+  201
+);

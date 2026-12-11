@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   createAdmin,
   findAdminByCpf,
@@ -6,6 +7,7 @@ import {
   listAdmins,
   updateAdmin
 } from '@/infra/database/repository/admins/admins-db.service';
+import { getPresignedUploadUrl } from '@/infra/storage/s3.service';
 import { listDojos } from '@/infra/database/repository/dojos/dojos-db.service';
 import { findUserByEmail } from '@/infra/database/repository/user/user-db.service';
 import {
@@ -70,6 +72,8 @@ export interface AdminListItem {
   cpf: string;
   phone: string;
   role: AdminRole;
+  /** Foto no painel de senseis (nula se ainda não enviaram) */
+  photoUrl: string | null;
 }
 
 const toListItem = ({
@@ -79,15 +83,19 @@ const toListItem = ({
   email,
   cpf,
   phone,
-  role
-}: AdminListItem): AdminListItem => ({
+  role,
+  photoUrl
+}: Omit<AdminListItem, 'photoUrl'> & {
+  photoUrl?: string | null;
+}): AdminListItem => ({
   id,
   name,
   lastName,
   email,
   cpf,
   phone,
-  role
+  role,
+  photoUrl: photoUrl ?? null
 });
 
 /** O mesmo CPF não pode estar em dois acessos de admin/sensei. */
@@ -126,6 +134,7 @@ export const createAdminAsAdmin = async (input: {
   cpf: string;
   phone: string;
   role: AdminRole;
+  photoUrl?: string;
 }): Promise<Either<Failure, AdminListItem>> => {
   const allowed = await requireAdminRole(input.adminId);
   if (allowed.isLeft()) return left(allowed.value);
@@ -153,7 +162,8 @@ export const createAdminAsAdmin = async (input: {
     lastName: input.lastName.trim(),
     cpf: input.cpf,
     phone: input.phone,
-    role: input.role
+    role: input.role,
+    photoUrl: input.photoUrl
   });
   return right(toListItem(admin));
 };
@@ -166,6 +176,7 @@ export const updateAdminAsAdmin = async (input: {
   lastName: string;
   cpf: string;
   phone: string;
+  photoUrl?: string;
 }): Promise<Either<Failure, AdminListItem>> => {
   const allowed = await requireAdminRole(input.adminId);
   if (allowed.isLeft()) return left(allowed.value);
@@ -179,10 +190,31 @@ export const updateAdminAsAdmin = async (input: {
     name: input.name.trim(),
     lastName: input.lastName.trim(),
     cpf: input.cpf,
-    phone: input.phone
+    phone: input.phone,
+    photoUrl: input.photoUrl
   });
   if (!updated) {
     return left({ reason: 'Administrator not found', statusCode: 404 });
   }
   return right(toListItem(updated));
+};
+
+/** Prefixo público das fotos de sensei; só URLs daqui são aceitas ao salvar. */
+export const senseiPhotoUrlPrefix = (bucket: string) =>
+  `https://${bucket}.s3.amazonaws.com/senseis/`;
+
+/**
+ * URL pré-assinada para o admin enviar a foto de um sensei (bucket público de
+ * fotos, pasta `senseis/`). A pasta é separada de `users/` de propósito: a
+ * limpeza diária só apaga fotos órfãs de `users/`.
+ */
+export const createSenseiPhotoUpload = async (
+  adminId: string
+): Promise<Either<Failure, { photoUrl: string; uploadUrl: string }>> => {
+  const allowed = await requireAdminRole(adminId);
+  if (allowed.isLeft()) return left(allowed.value);
+
+  const bucket = process.env.PROFILE_BUCKET_NAME as string;
+  const key = `senseis/${randomUUID()}/photo-${Date.now()}.jpg`;
+  return right(await getPresignedUploadUrl(key, bucket));
 };

@@ -27,6 +27,7 @@ const userDbData = (admin: Admin): AdminsDbData => ({
   cpf: admin.cpf || '',
   phone: admin.phone || '',
   role: toRole(admin.role),
+  photoUrl: admin.photoUrl ?? null,
   createdAt: admin.createdAt?.toISOString() || new Date().toISOString()
 });
 
@@ -91,6 +92,7 @@ export const createAdmin = async (data: {
   cpf: string;
   phone: string;
   role: AdminRole;
+  photoUrl?: string;
 }): Promise<AdminsDbData> => {
   const [row] = await db.insert(admins).values(data).returning();
   return userDbData(row);
@@ -110,7 +112,14 @@ export const findAdminByCpf = async (
 
 export const updateAdmin = async (
   id: string,
-  data: { name: string; lastName: string; cpf: string; phone: string }
+  data: {
+    name: string;
+    lastName: string;
+    cpf: string;
+    phone: string;
+    // ausente = mantém a foto atual
+    photoUrl?: string;
+  }
 ): Promise<AdminsDbData | null> => {
   const [row] = await db
     .update(admins)

@@ -36,6 +36,7 @@ import {
   adminMe,
   createAdminMember,
   listAdminTeam,
+  senseiPhotoUpload,
   updateAdminMember
 } from './handlers/admin-team';
 
@@ -81,6 +82,7 @@ export const handler = async (
       '/api/v1/admins/dojos/delete': deleteDojo,
       '/api/v1/admins/team': createAdminMember,
       '/api/v1/admins/team/update': updateAdminMember,
+      '/api/v1/admins/team/photo': senseiPhotoUpload,
       '/api/v1/users/signup': createUser,
       '/api/v1/users/signin': signinUser,
       '/api/v1/users/profile': createProfile,

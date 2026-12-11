@@ -8,5 +8,6 @@ export interface AdminsDbData {
   cpf: string;
   phone: string;
   role: AdminRole;
+  photoUrl?: string | null;
   createdAt: string;
 }

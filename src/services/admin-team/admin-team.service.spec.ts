@@ -12,10 +12,13 @@ import {
   getAdminScope,
   requireAdminRole
 } from '@/services/admin-scope/admin-scope.service';
-import { right } from '@/shared/types/either';
+import { getPresignedUploadUrl } from '@/infra/storage/s3.service';
+import { left, right } from '@/shared/types/either';
 import {
   createAdminAsAdmin,
+  createSenseiPhotoUpload,
   getAdminMe,
+  senseiPhotoUrlPrefix,
   updateAdminAsAdmin
 } from './admin-team.service';
 
@@ -24,6 +27,9 @@ vi.mock('@/infra/database/repository/admins/admins-db.service');
 vi.mock('@/infra/database/repository/dojos/dojos-db.service');
 vi.mock('@/infra/database/repository/user/user-db.service');
 vi.mock('@/services/admin-scope/admin-scope.service');
+vi.mock('@/infra/storage/s3.service', () => ({
+  getPresignedUploadUrl: vi.fn()
+}));
 
 const admin = {
   id: 'sensei-1',
@@ -181,5 +187,78 @@ describe('AdminTeam Service', () => {
     });
     if (result.isLeft()) expect(result.value.statusCode).toBe(409);
     expect(createAdmin).not.toHaveBeenCalled();
+  });
+
+  describe('foto do sensei', () => {
+    it('só o admin gera a URL de envio (403)', async () => {
+      vi.mocked(requireAdminRole).mockResolvedValue(
+        left({ reason: 'Only an admin can do this', statusCode: 403 })
+      );
+      const result = await createSenseiPhotoUpload('sensei-1');
+      expect(result.isLeft()).toBe(true);
+      expect(getPresignedUploadUrl).not.toHaveBeenCalled();
+    });
+
+    it('envia para a pasta senseis/ (fora de users/, que a limpeza diária varre)', async () => {
+      process.env.PROFILE_BUCKET_NAME = 'bucket-teste';
+      vi.mocked(getPresignedUploadUrl).mockResolvedValue({
+        photoUrl: 'https://bucket-teste.s3.amazonaws.com/x.jpg',
+        uploadUrl: 'https://upload'
+      });
+      const result = await createSenseiPhotoUpload('p');
+      expect(result.isRight()).toBe(true);
+      const [key, bucket] = vi.mocked(getPresignedUploadUrl).mock.calls[0];
+      expect(key).toMatch(/^senseis\/[0-9a-f-]{36}\/photo-\d+\.jpg$/);
+      expect(bucket).toBe('bucket-teste');
+    });
+
+    it('o prefixo aceito é o da pasta senseis/ do bucket de fotos', () => {
+      expect(senseiPhotoUrlPrefix('b')).toBe(
+        'https://b.s3.amazonaws.com/senseis/'
+      );
+    });
+
+    it('guarda a foto ao cadastrar e não apaga ao editar sem foto', async () => {
+      vi.mocked(findAdminByEmail).mockResolvedValue(null);
+      vi.mocked(findUserByEmail).mockResolvedValue(null);
+      vi.mocked(findAdminByCpf).mockResolvedValue(null);
+      vi.mocked(createAdmin).mockResolvedValue({
+        ...admin,
+        photoUrl: 'https://b.s3.amazonaws.com/senseis/a/photo-1.jpg'
+      });
+      const created = await createAdminAsAdmin({
+        adminId: 'p',
+        email: 'novo@example.com',
+        name: 'Novo',
+        lastName: 'Sensei',
+        cpf: '52998224725',
+        phone: '11987654321',
+        role: 'sensei',
+        photoUrl: 'https://b.s3.amazonaws.com/senseis/a/photo-1.jpg'
+      });
+      expect(createAdmin).toHaveBeenCalledWith(
+        expect.objectContaining({
+          photoUrl: 'https://b.s3.amazonaws.com/senseis/a/photo-1.jpg'
+        })
+      );
+      if (created.isRight()) {
+        expect(created.value.photoUrl).toContain('/senseis/');
+      }
+
+      vi.mocked(findAdminById).mockResolvedValue(admin);
+      vi.mocked(updateAdmin).mockResolvedValue(admin);
+      await updateAdminAsAdmin({
+        adminId: 'p',
+        memberId: 'sensei-1',
+        name: 'Marcos',
+        lastName: 'Tanaka',
+        cpf: '52998224725',
+        phone: '11987654321'
+      });
+      expect(updateAdmin).toHaveBeenCalledWith(
+        'sensei-1',
+        expect.objectContaining({ photoUrl: undefined })
+      );
+    });
   });
 });

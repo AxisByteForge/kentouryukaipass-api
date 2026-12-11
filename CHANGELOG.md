@@ -16,6 +16,8 @@ partir do histórico do Git; as datas são as dos commits correspondentes.
   mantém o vínculo dos praticantes; matriz não pode ser apagada. O nome só é único entre dojos ativos.
   Migration `0009_dojo_address_soft_delete`.
 - **Graduação travada para o aluno** depois da primeira aprovação (`create-profile` → 422).
+- **Foto do sensei** (`admins.photo_url`, migration `0010_sensei_photo`, `POST /admins/team/photo`): só no
+  painel de senseis, para o presidente reconhecer cada um. Pasta `senseis/` do bucket de fotos.
 
 ### 2026-12-07 — Dojos, senseis e documento
 

@@ -1,0 +1,1 @@
+ALTER TABLE "admins" ADD COLUMN "photo_url" varchar(512);

@@ -42,6 +42,7 @@ sem detalhes internos.
 | GET | `/api/v1/admins/team` | **só admin** |
 | POST | `/api/v1/admins/team` | **só admin** |
 | POST | `/api/v1/admins/team/update` | **só admin** |
+| POST | `/api/v1/admins/team/photo` | **só admin** (URL de envio da foto do sensei) |
 | POST | `/api/v1/mercado-pago/webhook` | Mercado Pago (assinatura `x-signature`) |
 | GET | `/api/v1/mercado-pago/return` | pública (retorno do checkout → site) |
 | GET | `/api/v1/cards/validate` | pública (QR Code da carteirinha) |
@@ -340,8 +341,8 @@ apagada.
 
 ### GET `/api/v1/admins/team` — só admin
 
-- `200` → `{ "admins": [{ "id", "name", "lastName", "email", "cpf", "phone", "role" }] }`
-  (`cpf`/`phone` só dígitos; vazios em cadastros antigos)
+- `200` → `{ "admins": [{ "id", "name", "lastName", "email", "cpf", "phone", "role", "photoUrl" }] }`
+  (`cpf`/`phone` só dígitos; vazios em cadastros antigos; `photoUrl` é `null` até enviarem a foto)
 
 ### POST `/api/v1/admins/team` — só admin
 
@@ -352,18 +353,29 @@ Cadastra um acesso (o site cadastra sempre `sensei`).
 ```
 
 - `cpf` validado e gravado só com dígitos; `phone` com 10 ou 11 dígitos; `role` padrão `sensei`.
+- `photoUrl` (opcional): a URL devolvida por `POST /admins/team/photo`. Só aceita URLs da pasta
+  `senseis/` do bucket de fotos (outra → `400`).
 - `201` → o membro · `400` validação · `409` e-mail já é de um admin, e-mail já é de um praticante
   (o login de admin vem primeiro e ele perderia a carteirinha) ou CPF já está em outro acesso
 
 ### POST `/api/v1/admins/team/update` — só admin
 
 ```json
-{ "memberId": "uuid", "name": "Marcos", "lastName": "Tanaka", "cpf": "52998224725", "phone": "11987654321" }
+{ "memberId": "uuid", "name": "Marcos", "lastName": "Tanaka", "cpf": "52998224725", "phone": "11987654321", "photoUrl": "https://…/senseis/<uuid>/photo-<ts>.jpg" }
 ```
 
-E-mail e papel não mudam por aqui.
+E-mail e papel não mudam por aqui. `photoUrl` é opcional: ausente mantém a foto atual (não há remoção).
 
 - `200` → o membro · `400` · `404` · `409` CPF já está em outro acesso
+
+### POST `/api/v1/admins/team/photo` — só admin
+
+Sem corpo. URL pré-assinada (PUT, `image/jpeg`) para enviar a foto de um sensei ao bucket público de
+fotos, na pasta `senseis/<uuid>/photo-<ts>.jpg` (separada de `users/`, que a limpeza diária varre).
+Depois do envio, mande a `photoUrl` em `POST /admins/team` ou `/admins/team/update`. A foto só aparece no
+painel do admin; fotos trocadas ficam no bucket (não há limpeza automática da pasta `senseis/`).
+
+- `201` → `{ "photoUrl": "https://…", "uploadUrl": "https://…" }` · `403` sensei
 
 ---
 
