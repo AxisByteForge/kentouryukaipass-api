@@ -7,6 +7,7 @@ import {
 import { deleteObject } from '@/infra/storage/s3.service';
 import { getAdminScope } from '@/services/admin-scope/admin-scope.service';
 import { right } from '@/shared/types/either';
+import { notifyApproved } from '@/services/notifications/notify-user';
 
 vi.mock('@/shared/lib/db', () => ({
   db: {}
@@ -27,6 +28,10 @@ vi.mock('@/services/admin-scope/admin-scope.service', async () => {
 });
 vi.mock('@/infra/storage/s3.service', () => ({
   deleteObject: vi.fn().mockResolvedValue(undefined)
+}));
+vi.mock('@/services/notifications/notify-user', () => ({
+  notifyApproved: vi.fn().mockResolvedValue(undefined),
+  notifySentToReview: vi.fn().mockResolvedValue(undefined)
 }));
 
 const completeProfile = {
@@ -81,6 +86,27 @@ describe('ApproveUser Service', () => {
         documentKey: null,
         documentVerifiedAt: expect.any(String)
       });
+      expect(notifyApproved).toHaveBeenCalledWith({
+        id: 'user-123',
+        email: 'user@example.com',
+        name: 'John'
+      });
+    });
+
+    it('does not send the approval e-mail when the approval is refused', async () => {
+      vi.mocked(findUserById).mockResolvedValue({
+        ...mockUser,
+        status: 'approved'
+      });
+
+      const result = await approveUser({
+        userId: 'user-123',
+        status: 'approved',
+        adminId: 'admin-1'
+      });
+
+      expect(result.isLeft()).toBe(true);
+      expect(notifyApproved).not.toHaveBeenCalled();
     });
 
     it('refuses to approve an incomplete profile (422)', async () => {
@@ -125,6 +151,7 @@ describe('ApproveUser Service', () => {
         rejectionNote: 'Foto escura, sem o rosto visível',
         resubmittedAt: null
       });
+      expect(notifyApproved).not.toHaveBeenCalled();
     });
 
     it('allows rejecting an incomplete profile', async () => {

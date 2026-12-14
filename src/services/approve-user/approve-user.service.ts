@@ -9,6 +9,7 @@ import type {
 import { left, right } from '@/shared/types/either';
 import { isProfileComplete } from '@/shared/utils/review';
 import { deleteObject } from '@/infra/storage/s3.service';
+import { notifyApproved } from '@/services/notifications/notify-user';
 import { getAdminScope } from '@/services/admin-scope/admin-scope.service';
 import {
   REVIEW_DENIAL_MESSAGES,
@@ -91,6 +92,8 @@ export const approveUser = async (
       })
     });
     await discardDocument();
+    // Avisa que já pode pagar (falha no e-mail não desfaz a aprovação)
+    await notifyApproved({ id: user.id, email: user.email, name: user.name });
 
     return right({ message: 'User approved successfully' });
   }

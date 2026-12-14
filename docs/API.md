@@ -154,6 +154,9 @@ Completa/atualiza o perfil e gera o `cardId` na primeira vez (depois é mantido 
   para ir à análise, a menos que o documento já tenha sido conferido (`documentVerifiedAt`) e o CPF
   não tenha mudado.
 - `rank` é normalizado (`"faixa preta"` → `"Preta"`). `phone` é gravado só com dígitos.
+- Quando o perfil completo entra em análise (primeiro envio completo, reenvio após recusa ou
+  alteração de dado impresso depois de aprovado), o praticante recebe o e-mail **"Cadastro enviado
+  para análise"**. Falha no envio não afeta a resposta.
 
 Respostas:
 
@@ -273,7 +276,9 @@ Sensei só recebe alunos dos dojos dele.
 
 Respostas:
 
-- `200` → `{ "message": "User approved successfully" }` / `"User rejected successfully"`
+- `200` → `{ "message": "User approved successfully" }` / `"User rejected successfully"`.
+  Ao aprovar, o praticante recebe o e-mail **"Cadastro aprovado: pague a anuidade"**, com link para
+  `/carteirinha` no site (falha no envio não desfaz a aprovação).
 - `400` validação ou motivo ausente
 - `403` sensei tentando decidir **faixa preta** ou **o próprio cadastro**
 - `404` usuário não encontrado — ou aluno de dojo que não é do sensei (não revela que existe)

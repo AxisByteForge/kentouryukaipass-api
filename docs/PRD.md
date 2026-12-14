@@ -34,8 +34,12 @@ identifica sua carteirinha do ano.
 4. **Foto** — recebe uma URL pré-assinada e envia a foto direto para o S3.
    **Documento** — envia também a foto de um documento com CPF (RG ou CNH), obrigatória para
    todos, para o admin conferir nome e CPF. Fica em bucket privado e é apagada após a análise.
-5. **Espera aprovação** — um administrador revisa e aprova ou rejeita.
-6. **Pagamento** — já aprovado, gera o checkout do Mercado Pago e paga a anuidade.
+5. **Espera aprovação** — recebe o e-mail "Cadastro enviado para análise"; o sensei do dojo (ou
+   um admin) revisa e aprova ou rejeita.
+6. **Pagamento** — ao ser aprovado recebe o e-mail "Cadastro aprovado: pague a anuidade", com
+   botão para a carteirinha no site; entra com o código, gera o checkout do Mercado Pago e paga.
+   O e-mail leva ao site (e não direto ao checkout) para o valor ser calculado na hora do
+   pagamento (o desconto depende da data) e o pagamento ficar ligado à conta logada.
 7. **Carteirinha ativa** — com pagamento aprovado, `paymentDetails.alreadyPaid` vira `true` e a
    carteirinha vale por 12 meses. No site o praticante vê **só a frente**; o botão de download
    gera um PDF com **frente e verso** (o verso traz o código e o QR Code de validação).

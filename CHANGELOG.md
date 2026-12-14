@@ -8,6 +8,17 @@ partir do histórico do Git; as datas são as dos commits correspondentes.
 
 ## [Não publicado]
 
+### 2026-12-14 — E-mails de acompanhamento do cadastro
+
+- **"Cadastro enviado para análise"**: enviado quando o perfil completo entra na fila (primeiro envio
+  completo, reenvio após recusa ou alteração de dado impresso depois de aprovado). Editar um cadastro
+  que já estava em análise não reenvia.
+- **"Cadastro aprovado: pague a anuidade"**: enviado ao aprovar, com botão para `/carteirinha` no site
+  (o praticante entra com o código e paga por lá).
+- Falha no envio só vai para o log (sem o endereço) e não desfaz o cadastro nem a aprovação
+  (`src/services/notifications/notify-user.ts`). Templates em `src/infra/mail/resend.service.ts`,
+  com layout comum ao e-mail do código.
+
 ### 2026-12-11 — Endereço e exclusão lógica de dojos, graduação travada
 
 - **Endereço completo do dojo** (`zip_code`, `street`, `number`, `complement`, `neighborhood`; cidade/UF

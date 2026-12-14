@@ -14,7 +14,11 @@ import {
   CreateProfileUseCaseResponse
 } from './create-profile.service.interface';
 import { left, right } from '@/shared/types/either';
-import { changedSensitiveFields } from '@/shared/utils/review';
+import {
+  changedSensitiveFields,
+  isProfileComplete
+} from '@/shared/utils/review';
+import { notifySentToReview } from '@/services/notifications/notify-user';
 import { isOwnDocumentKey } from '@/shared/utils/identityDocument';
 import { deleteObject, objectExists } from '@/infra/storage/s3.service';
 import {
@@ -177,6 +181,29 @@ export const createProfile = async (
   if (newDocument && user.documentKey && documentBucket) {
     await deleteObject(user.documentKey, documentBucket).catch(() => {
       console.warn('[create-profile] documento antigo não apagado');
+    });
+  }
+
+  // E-mail "enviado para análise": quando o cadastro completo entra na fila
+  // (primeiro envio completo, reenvio após recusa ou alteração depois de
+  // aprovado). Editar um cadastro que já estava em análise não reenvia.
+  const completeNow = isProfileComplete({
+    birthDate: input.body.birthDate,
+    cpf,
+    dojo: dojo.name,
+    rank: normalizedRank ?? input.body.rank,
+    sensei: input.body.sensei,
+    photoUrl: input.body.photoUrl ?? user.photoUrl
+  });
+  const enteredReview =
+    status === 'pending' &&
+    completeNow &&
+    (backToReview || !isProfileComplete(user));
+  if (enteredReview) {
+    await notifySentToReview({
+      id: user.id,
+      email: user.email,
+      name: user.name
     });
   }
 

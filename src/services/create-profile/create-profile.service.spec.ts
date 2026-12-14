@@ -12,6 +12,7 @@ import {
 } from '@/shared/utils/karate-utils';
 import { normalizePhone } from '@/shared/utils/normalizePhone';
 import { deleteObject, objectExists } from '@/infra/storage/s3.service';
+import { notifySentToReview } from '@/services/notifications/notify-user';
 
 vi.mock('@/shared/lib/db', () => ({
   db: {}
@@ -43,6 +44,10 @@ vi.mock('@/infra/storage/s3.service', () => ({
   objectExists: vi.fn().mockResolvedValue(true),
   deleteObject: vi.fn().mockResolvedValue(undefined)
 }));
+vi.mock('@/services/notifications/notify-user', () => ({
+  notifySentToReview: vi.fn().mockResolvedValue(undefined),
+  notifyApproved: vi.fn().mockResolvedValue(undefined)
+}));
 
 const mockUser = {
   id: 'user-123',
@@ -68,6 +73,121 @@ describe('CreateProfile Service', () => {
       phone.replace(/\D/g, '')
     );
     vi.mocked(findUsersByCpf).mockResolvedValue([]);
+  });
+
+  describe('Sent-to-review e-mail', () => {
+    // A chave do documento só vale se for da pasta do próprio usuário (UUID)
+    const ID = '22222222-2222-4222-8222-222222222222';
+    const body = {
+      birthDate: '1990-01-01',
+      city: 'São Paulo/SP',
+      cpf: '12345678909',
+      dojo: 'Dojo',
+      rank: 'amarela',
+      sensei: 'Sensei',
+      phone: '11999999999',
+      photoUrl: `https://bucket/users/${ID}/profile-photo-1.jpg`,
+      documentKey: `documents/${ID}/11111111-1111-4111-8111-111111111111.jpg`
+    };
+    const newUser = {
+      id: ID,
+      email: 'novo@example.com',
+      name: 'Ana',
+      lastName: 'Silva',
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+    const recipient = { id: ID, email: 'novo@example.com', name: 'Ana' };
+
+    beforeEach(() => {
+      vi.mocked(updateUser).mockResolvedValue();
+    });
+
+    it('sends it when a new profile is complete for the first time', async () => {
+      vi.mocked(findUserById).mockResolvedValue(newUser);
+
+      const result = await createProfile({
+        id: ID,
+        body,
+        documentBucketName: 'docs-bucket'
+      });
+
+      expect(result.isRight()).toBe(true);
+      expect(notifySentToReview).toHaveBeenCalledWith(recipient);
+    });
+
+    it('does not send it again when a pending complete profile is edited', async () => {
+      vi.mocked(findUserById).mockResolvedValue({
+        ...newUser,
+        birthDate: '1990-01-01',
+        cpf: '12345678909',
+        dojo: 'Dojo',
+        rank: 'Amarela',
+        sensei: 'Sensei',
+        photoUrl: body.photoUrl,
+        documentKey: body.documentKey
+      });
+
+      const result = await createProfile({ id: ID, body });
+
+      expect(result.isRight()).toBe(true);
+      expect(notifySentToReview).not.toHaveBeenCalled();
+    });
+
+    it('does not send it while the profile is still missing the photo', async () => {
+      vi.mocked(findUserById).mockResolvedValue(newUser);
+
+      const result = await createProfile({
+        id: ID,
+        body: { ...body, photoUrl: undefined },
+        documentBucketName: 'docs-bucket'
+      });
+
+      expect(result.isRight()).toBe(true);
+      expect(notifySentToReview).not.toHaveBeenCalled();
+    });
+
+    it('sends it when a rejected profile is resubmitted', async () => {
+      vi.mocked(findUserById).mockResolvedValue({
+        ...newUser,
+        status: 'rejected',
+        birthDate: '1990-01-01',
+        cpf: '12345678909',
+        dojo: 'Dojo',
+        rank: 'Amarela',
+        sensei: 'Sensei',
+        photoUrl: body.photoUrl,
+        documentKey: body.documentKey
+      });
+
+      const result = await createProfile({ id: ID, body });
+
+      expect(result.isRight()).toBe(true);
+      expect(notifySentToReview).toHaveBeenCalledWith(recipient);
+    });
+
+    it('does not send it when an approved profile changes only the phone', async () => {
+      vi.mocked(findUserById).mockResolvedValue({
+        ...mockUser,
+        id: ID,
+        birthDate: '1990-01-01',
+        cpf: '12345678909',
+        dojo: 'Dojo',
+        dojoId: 'dojo-Dojo',
+        rank: 'Amarela',
+        sensei: 'Sensei',
+        photoUrl: body.photoUrl
+      });
+
+      const result = await createProfile({
+        id: ID,
+        body: { ...body, documentKey: undefined, phone: '11888888888' }
+      });
+
+      expect(result.isRight()).toBe(true);
+      expect(notifySentToReview).not.toHaveBeenCalled();
+    });
   });
 
   describe('CPF uniqueness', () => {
